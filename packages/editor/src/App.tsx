@@ -106,9 +106,15 @@ function App() {
       <Layout style={{ height: '100vh'  }}>
         <Header style={{ background: '#eee' , padding: '0 20px', borderBottom: '1px solid black', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0, fontSize: '18px' }}>拖拽式简历生成器</h2>
-          <Button type="primary" onClick={() => {
+          <Button type="primary" onClick={async () => {
             const paper = document.getElementById('resume-paper');
-            if (paper) exportPDF(paper);
+            if (paper) {
+              // 导出前先取消选中，避免蓝色边框被一起导出
+              useEditorStore.getState().setSelectedId(null);
+              // 等 React 重新渲染后再截图
+              await new Promise(r => setTimeout(r, 100));
+              await exportPDF(paper);
+            }
           }}>
             导出为 PDF
           </Button>
