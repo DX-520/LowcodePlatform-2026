@@ -18,7 +18,7 @@ const { Header, Sider, Content } = Layout;
 
 function App() {
   // 【修复】只取简化版 Store 里有的方法
-  const { addComponent, components,undo, redo , reorderComponents } = useEditorStore();
+  const { addComponent, components, undo, redo, reorderComponents, setSelectedId } = useEditorStore();
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
 
   // 监听键盘事件
@@ -103,8 +103,8 @@ function App() {
 
   return (
     <DndContext onDragEnd={handleDragEnd}>
-      <Layout style={{ height: '100vh'  }}>
-        <Header style={{ background: '#eee' , padding: '0 20px', borderBottom: '1px solid black', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Layout style={{ height: '100vh' }} onClick={() => setSelectedId(null)}>
+        <Header style={{ backgroundColor:'#ffffff' , padding: '0 20px', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0, fontSize: '18px' }}>拖拽式简历生成器</h2>
           <Button type="primary" onClick={async () => {
             const paper = document.getElementById('resume-paper');
@@ -120,21 +120,22 @@ function App() {
           </Button>
         </Header>
 
-        <Layout>
-          <Sider width={250} style = {{background: '#eee' , borderRight: '1px solid black'}}>
+        <Layout style={{ }}>
+          <Sider width={250} style = {{ borderRight: '1px solid #eee'}}>
             <LeftPanel />
           </Sider>
 
           <Content style={{ 
-            padding: '20px', 
-            background: '#eee', 
+            marginTop:'5px',
+            // padding: '20px', 
+            // background: '#ffffff', 
             overflow: 'auto', 
             // height: 'calc(100vh - 64px - 200px)' 
           }}>
             <Canvas />
           </Content>
 
-          <Sider width={300} style={{ background: '#eee', height: 'calc(100vh - 64px)', overflow: 'hidden' }}>
+          <Sider width={300} style={{ backgroundColor:'#ffffff' , height: 'calc(100vh - 64px)', overflow: 'hidden' }}>
              <RightPanel />
           </Sider>
         </Layout>

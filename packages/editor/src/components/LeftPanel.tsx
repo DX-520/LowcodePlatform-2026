@@ -16,7 +16,7 @@ const componentList = [
 // 主组件
 export const LeftPanel = () => {
   return (
-    <div style={{ padding: '20px',  height: '100%' }}>
+    <div style={{ backgroundColor:'#ffffff', padding: '20px',  height: '100%' }}>
       <h3>组件库</h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {componentList.map((item) => (

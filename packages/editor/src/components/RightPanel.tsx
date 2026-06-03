@@ -14,7 +14,7 @@ export const RightPanel = () => {
   // 没选中组件时，只显示提示
   if (!selectedComponent) {
     return (
-      <div style={{ padding: '20px' }}>
+      <div style={{ backgroundColor:'#ffffff', padding: '20px' }}>
         <h3>属性配置</h3>
         <p style={{ color: '#999' }}>请点击画布上的组件</p>
       </div>
@@ -22,7 +22,7 @@ export const RightPanel = () => {
   }
 
   return (
-    <div style={{ padding: '20px', height: '100%', overflowY: 'auto' }}>
+    <div style={{ backgroundColor:'#ffffff', padding: '20px', height: '100%', overflowY: 'auto' }}>
       <h3>属性配置</h3>
       <DynamicForm
         propDefs={componentRegistry[selectedComponent.type]?.propDefs || []}
