@@ -2,7 +2,7 @@
 import { useDroppable } from '@dnd-kit/core';
 import { useEditorStore } from '../store';
 import { Button, Input, Typography } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ComponentSchema } from '@lowcode/types';
 import {
   SortableContext,
@@ -38,9 +38,10 @@ const SortableItem = ({
     zIndex: isDragging ? 999 : 'auto',
     position: 'relative' as const,
     width: '100%',
-    // 选中态边框
-    border: isSelected ? '1px solid #1890ff' : '1px solid transparent',
-    borderRadius: '4px',
+    // 选中态：左侧深色指示条 + 浅灰底
+    borderLeft: isSelected ? '3px solid #374151' : '3px solid transparent',
+    backgroundColor: isSelected ? '#f9fafb' : 'transparent',
+    borderRadius: '0 4px 4px 0',
     boxSizing: 'border-box' as const,
     // display: 'flex',      // 让手柄和内容并排
     // alignItems: 'flex-start',
@@ -94,10 +95,24 @@ const SortableItem = ({
 // --------------------------------------------------
 export const Canvas = () => {
   const { components, selectedId, setSelectedId, deleteComponent } = useEditorStore();
+  const [scale, setScale] = useState(1);
 
   const { setNodeRef } = useDroppable({
     id: 'canvas-drop-zone',
   });
+
+  // 计算缩放比例，让 A4 纸适配视口高度
+  useEffect(() => {
+    const calcScale = () => {
+      const headerH = 64;
+      const padding = 40;
+      const available = window.innerHeight - headerH - padding;
+      setScale(Math.min(1, available / 1123));
+    };
+    calcScale();
+    window.addEventListener('resize', calcScale);
+    return () => window.removeEventListener('resize', calcScale);
+  }, []);
 
   // 监听键盘删除键
   useEffect(() => {
@@ -157,44 +172,54 @@ export const Canvas = () => {
   return (
     <div
       style={{
-        background: '#eee',
         minHeight: '100%',
-        padding: '5px 0',
         display: 'flex',
         justifyContent: 'center',
+        alignItems: 'flex-start',
       }}
     >
+      {/* 外层容器：高度跟随缩放后的纸张 */}
       <div
-       id="resume-paper"
-        ref={setNodeRef}
-        onClick={() => setSelectedId(null)}
         style={{
-          width: '794px',
-          height: '1123px',
-          background: '#fff',
-          boxShadow: '0 2px 12px rgba(0,0,0,0.15)',
-          padding: '5px',
-          transition: 'box-shadow 0.2s',
+          width: 794 * scale,
+          height: 1123 * scale,
+          overflow: 'hidden',
         }}
       >
-        {components.length === 0 ? (
-          <p style={{ color: '#999', textAlign: 'center' }}>请把左侧组件拖拽到这里</p>
-        ) : (
-          <SortableContext items={componentIds} strategy={verticalListSortingStrategy}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {components.map((comp) => (
-                <SortableItem
-                  key={comp.id}
-                  id={comp.id}
-                  isSelected={selectedId === comp.id}
-                  onClick={() => setSelectedId(comp.id)}
-                >
-                  {renderComponent(comp)}
-                </SortableItem>
-              ))}
-            </div>
-          </SortableContext>
-        )}
+        {/* 内层纸张：始终 A4 尺寸，通过 scale 缩到外层 */}
+        <div
+          id="resume-paper"
+          ref={setNodeRef}
+          style={{
+            width: 794,
+            height: 1123,
+            background: '#fff',
+            boxShadow: '0 -2px 8px rgba(0,0,0,0.06), 0 2px 12px rgba(0,0,0,0.1)',
+            padding: 5,
+            transform: `scale(${scale})`,
+            transformOrigin: 'top left',
+            transition: 'box-shadow 0.2s',
+          }}
+        >
+          {components.length === 0 ? (
+            <p style={{ color: '#999', textAlign: 'center' }}>请把左侧组件拖拽到这里</p>
+          ) : (
+            <SortableContext items={componentIds} strategy={verticalListSortingStrategy}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {components.map((comp) => (
+                  <SortableItem
+                    key={comp.id}
+                    id={comp.id}
+                    isSelected={selectedId === comp.id}
+                    onClick={() => setSelectedId(comp.id)}
+                  >
+                    {renderComponent(comp)}
+                  </SortableItem>
+                ))}
+              </div>
+            </SortableContext>
+          )}
+        </div>
       </div>
     </div>
   );
