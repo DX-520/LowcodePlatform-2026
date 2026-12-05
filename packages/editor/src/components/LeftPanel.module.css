@@ -1,0 +1,28 @@
+@font-face {
+  font-family: 'ZhuoTe QingYaTi';  /* 起个名字，随便叫 */
+  /* src: url('lowcodePlatform\packages\editor\src\assets\font\卓特视觉开源字体\卓特清雅体\卓特清雅体.ttf') format('truetype'); */
+  src: url('packages\editor\src\assets\font\卓特视觉开源字体\卓特自由体\卓特自由体.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap; /* 让文字加载时不阻塞显示 */
+}
+.title{
+    color: rgba(0, 120, 255, 0.95);   /* 深蓝，接近#0078ff */
+    text-shadow: 
+    0 0 15px #0066ff,
+    0 0 40px rgba(0, 80, 255, 0.25);
+    font-family: 'ZhuoTe QingYaTi', sans-serif;
+}
+.item{
+     /* 使用 border 但不让它看起来像“实线边框” */
+    border: 1px solid rgba(0, 180, 255, 0.2);
+    /* 用 box-shadow 制造发光边缘（与顶部能量条光晕一致） */
+    box-shadow: 
+        0 -1px 15px rgba(0, 150, 255, 0.10),   /* 顶部外发光 */
+        -2px 0 15px rgba(0, 150, 255, 0.06),   /* 右侧外发光 */
+        inset 0 1px 0 rgba(150, 220, 255, 0.10); /* 内部高光 */
+    text-align: center;
+    color: #a8dcff;   /* 亮科技蓝：深蓝底上足够清晰 */
+    text-shadow: 0 0 8px rgba(0, 170, 255, 0.35);
+    font-family: 'ZhuoTe QingYaTi', sans-serif;
+}

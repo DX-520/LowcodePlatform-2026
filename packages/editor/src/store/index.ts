@@ -29,11 +29,39 @@ const loadFromLocalStorage = (): ComponentSchema[] => {
     return [];
   }
 };
+
+// 模板 id 单独存一个 key：切换模板不进撤销栈，也不碰简历内容
+const TEMPLATE_KEY = 'resume-template';
+const DEFAULT_TEMPLATE_ID = 'minimal';
+
+const loadTemplateId = (): string => {
+  try {
+    return localStorage.getItem(TEMPLATE_KEY) || DEFAULT_TEMPLATE_ID;
+  } catch (e) {
+    console.warn('读取模板设置失败', e);
+    return DEFAULT_TEMPLATE_ID;
+  }
+};
+
+const saveTemplateId = (id: string) => {
+  try {
+    localStorage.setItem(TEMPLATE_KEY, id);
+  } catch (e) {
+    console.warn('保存模板设置失败', e);
+  }
+};
 export const useEditorStore = create<EditorState  & HistoryState>((set, get) => ({ //这个箭头函数没看懂
   // 初始数据
   components: loadFromLocalStorage(),
   selectedId: null,
-  
+
+  // 当前模板（只变样式，不动 components）
+  templateId: loadTemplateId(),
+  setTemplateId: (id) => {
+    set({ templateId: id });
+    saveTemplateId(id);
+  },
+
   // 历史
   past: [],
   // 未来

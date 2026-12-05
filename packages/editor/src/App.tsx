@@ -1,6 +1,6 @@
 // packages/editor/src/App.tsx
-import { Layout, Button,  Modal } from 'antd';
-import { DndContext } from '@dnd-kit/core';
+import { Layout, Modal } from 'antd';
+import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { LeftPanel } from './components/LeftPanel';
 import { Canvas } from './components/Canvas';
@@ -9,17 +9,54 @@ import type { ComponentType } from '@lowcode/types';
 import { RightPanel } from './components/RightPanel';
 import { useState } from 'react';
 import { useEffect } from 'react';
+import { useRef } from 'react';
 import { CanvasPreview } from './components/CanvasPreview';
-// import { ExportHTML } from './components/ExportHTML'; 
+import { PrintSheet } from './components/PrintSheet';
+import { AIRewriteModal } from './components/AIRewriteModal';
+// import { ExportHTML } from './components/ExportHTML';
 // import {DebugPanel} from './components/DebugPanel'
-import { exportPDF } from './exportPDF';
+import { printResume } from './exportPDF';
+import { templateList } from '@lowcode/components';
+import styles from './App.module.css'
+import musicUrl from './assets/music/背景音乐.MP3';
 
 const { Header, Sider, Content } = Layout;
 
 function App() {
   // 【修复】只取简化版 Store 里有的方法
-  const { addComponent, components, undo, redo, reorderComponents, setSelectedId } = useEditorStore();
+  const { addComponent, components, undo, redo, reorderComponents, setSelectedId, templateId, setTemplateId } = useEditorStore();
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
+  const [isRewriteOpen, setIsRewriteOpen] = useState(false);
+  const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  // 移动超过 6px 才算拖拽；只按下不移动就是点击（选中组件）。
+  // 这样画布里的组件可以整块直接拖，不需要额外的拖动手柄。
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+  );
+
+  // 播放/暂停背景音乐(原生 Audio,不带界面控件)
+  const toggleMusic = () => {
+    if (!audioRef.current) {
+      const audio = new Audio(musicUrl);
+      audio.loop = true; // 背景音乐循环播放
+      audioRef.current = audio;
+    }
+    const audio = audioRef.current;
+    if (audio.paused) {
+      // 点击属于用户手势,一般不会被浏览器自动播放策略拦截
+      audio.play()
+        .then(() => setIsMusicPlaying(true))
+        .catch(() => setIsMusicPlaying(false));
+    } else {
+      audio.pause();
+      setIsMusicPlaying(false);
+    }
+  };
+
+  // 组件卸载时停掉音乐,避免切页面后还在响
+  useEffect(() => () => { audioRef.current?.pause(); }, []);
 
   // 监听键盘事件
   useEffect(() => {
@@ -58,7 +95,7 @@ function App() {
 
 
     // 【逻辑分支 2】如果是从左侧面板拖进来新组件 (原来的逻辑)
-    if (over.id === 'canvas-drop-zone' && activeId.startsWith('drag-')) {
+    if (activeId.startsWith('drag-')) {
       const type = active.data.current?.type as ComponentType;
       if (type) {
         const newComponent = {
@@ -102,31 +139,52 @@ function App() {
   // };
 
   return (
-    <DndContext onDragEnd={handleDragEnd}>
-      <Layout style={{ height: '100vh' }} onClick={() => setSelectedId(null)}>
-        <Header style={{ backgroundColor:'#ffffff' , padding: '0 20px', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0, fontSize: '18px' }}>拖拽式简历生成器</h2>
-          <Button type="primary" onClick={async () => {
-            const paper = document.getElementById('resume-paper');
-            if (paper) {
-              // 导出前先取消选中，避免蓝色边框被一起导出
+    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+      <Layout className={styles.contentAll} style={{ height: '100vh' }}>
+        <Header className={styles.header} style={{  padding: '0 20px',  display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <h2 className={styles.title} style={{ margin: 0, fontSize: '18px' }}>拖拽式简历生成器</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {/* 原生 button,样式(边框/背景/字体)留给用户自己配 */}
+            <button
+              type="button"
+              onClick={toggleMusic}
+              className={styles.musicBtn}
+            >
+              {isMusicPlaying ? '暂停背景音乐' : '播放背景音乐'}
+            </button>
+            <select
+              className={styles.templateSelect}
+              value={templateId}
+              onChange={(e) => setTemplateId(e.target.value)}
+              title="切换简历模板（只换样式，内容不动）"
+            >
+              {templateList.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <button className={styles.exportBtn} onClick={() => setIsRewriteOpen(true)}>
+              AI 改写
+            </button>
+            <button className={styles.exportBtn} onClick={async () => {
+              // 导出前先取消选中，避免选中态被带进打印页
               useEditorStore.getState().setSelectedId(null);
-              // 等 React 重新渲染后再截图
-              await new Promise(r => setTimeout(r, 100));
-              await exportPDF(paper);
-            }
-          }}>
-            导出为 PDF
-          </Button>
+              await new Promise(r => setTimeout(r, 60));
+              await printResume();
+            }}>
+              导出 PDF
+            </button>
+          </div>
         </Header>
 
-        <Layout style={{ }}>
-          <Sider width={250} style = {{ borderRight: '1px solid #eee'}}>
+        <Layout style={{ background: 'transparent' }}>
+          <Sider className={styles.left} width={250} style = {{ }}>
             <LeftPanel />
           </Sider>
 
-          <Content style={{ 
-            marginTop:'5px',
+          <Content className={styles.content} onClick={() => setSelectedId(null)} style={{ 
+            // marginTop:'5px',
             // padding: '20px', 
             // background: '#ffffff', 
             overflow: 'auto', 
@@ -135,7 +193,7 @@ function App() {
             <Canvas />
           </Content>
 
-          <Sider width={300} style={{ backgroundColor:'#ffffff' , height: 'calc(100vh - 64px)', overflow: 'hidden' }}>
+          <Sider className={styles.right} width={360} style={{ height: 'calc(100vh - 64px)', overflow: 'hidden' }}>
              <RightPanel />
           </Sider>
         </Layout>
@@ -157,6 +215,11 @@ function App() {
         >
           <CanvasPreview />
         </Modal>
+
+        {/* 打印专用渲染层（屏幕上不可见） */}
+        <PrintSheet components={components} />
+
+        <AIRewriteModal open={isRewriteOpen} onClose={() => setIsRewriteOpen(false)} />
       </Layout>
     </DndContext>
   );

@@ -1,0 +1,94 @@
+@font-face {
+  font-family: 'ZhuoTe QingYaTi';  /* 起个名字，随便叫 */
+  /* src: url('lowcodePlatform\packages\editor\src\assets\font\卓特视觉开源字体\卓特清雅体\卓特清雅体.ttf') format('truetype'); */
+  src: url('packages\editor\src\assets\font\卓特视觉开源字体\卓特自由体\卓特自由体.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap; /* 让文字加载时不阻塞显示 */
+}
+.title{
+    color: #58c6ff;   /* 科技蓝，比原来的深蓝更亮，透出光晕 */
+    text-shadow:
+    0 0 12px rgba(0, 170, 255, 0.55),
+    0 0 28px rgba(0, 120, 255, 0.25);
+    font-family: 'ZhuoTe QingYaTi', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+/* 属性面板整体文字：亮蓝，保证在深蓝半透明底上可读 */
+.panel{
+    color: #bfe6ff;
+}
+.hint{
+    color: #7fc8ff;
+    text-shadow: 0 0 10px rgba(0, 160, 255, 0.3);
+}
+.selected{
+    color: #7fc8ff;
+    font-size: 12px;
+    margin: 0 0 12px;
+    padding: 4px 8px;
+    border-left: 2px solid #00aaff;
+    background: rgba(0, 140, 255, 0.08);
+}
+
+/* antd 表单：标签、输入框、按钮统一改成与外壳一致的科技蓝 */
+.panel :global(.ant-form-item-label > label){
+    color: #8fd3ff !important;
+}
+.panel :global(.ant-input),
+.panel :global(.ant-input-affix-wrapper),
+.panel :global(textarea.ant-input){
+    background: rgba(8, 28, 56, 0.65) !important;
+    border: 1px solid rgba(0, 170, 255, 0.35) !important;
+    color: #d9f1ff !important;
+    box-shadow: inset 0 0 12px rgba(0, 140, 255, 0.08) !important;
+}
+.panel :global(.ant-input::placeholder),
+.panel :global(textarea.ant-input::placeholder){
+    color: rgba(150, 200, 230, 0.55) !important;
+}
+.panel :global(.ant-input:hover),
+.panel :global(textarea.ant-input:hover){
+    border-color: rgba(0, 190, 255, 0.6) !important;
+}
+.panel :global(.ant-input:focus),
+.panel :global(textarea.ant-input:focus),
+.panel :global(.ant-input-affix-wrapper-focused){
+    border-color: #00aaff !important;
+    box-shadow: 0 0 0 2px rgba(0, 170, 255, 0.18) !important;
+}
+.panel :global(.ant-checkbox-wrapper){
+    color: #bfe6ff;
+}
+.panel :global(.ant-checkbox-inner){
+    background-color: rgba(8, 28, 56, 0.65) !important;
+    border-color: rgba(0, 170, 255, 0.45) !important;
+}
+.panel :global(.ant-btn){
+    background: rgba(0, 120, 255, 0.12) !important;
+    border-color: rgba(0, 170, 255, 0.45) !important;
+    color: #9fd8ff !important;
+}
+.panel :global(.ant-btn:hover){
+    background: rgba(0, 150, 255, 0.22) !important;
+    border-color: #00aaff !important;
+    color: #e6f7ff !important;
+}
+.panel :global(.ant-btn-dangerous){
+    color: #ff9c9c !important;
+    border-color: rgba(255, 90, 90, 0.4) !important;
+}
+
+.item{
+     /* 保留原有样式，当前属性面板未使用 */
+    border: 1px solid rgba(0, 180, 255, 0.2);
+    box-shadow:
+        0 -1px 15px rgba(0, 150, 255, 0.10),
+        -2px 0 15px rgba(0, 150, 255, 0.06),
+        inset 0 1px 0 rgba(150, 220, 255, 0.10);
+    text-align: center;
+    color: #115599;
+    font-family: 'ZhuoTe QingYaTi', sans-serif;
+}

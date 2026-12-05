@@ -1,0 +1,117 @@
+{
+  "name": "李思琪",
+  "jobIntention": "前端开发实习生",
+  "phone": "17607925830",
+  "email": "lsq040928@qq.com",
+  "photo": "/asset/证件照-1.jpg",
+  "education": {
+    "school": "江西农业大学",
+    "major": "软件工程",
+    "graduation": "2027届毕业生"
+  },
+  "skills": [
+    {
+      "content": "熟练掌握**HTML,CSS,JavaScript,TypeScript**"
+    },
+    {
+      "label": "Vue生态",
+      "content": "Vue3 + Pinia + Vue Router + Element-Plus"
+    },
+    {
+      "label": "React生态",
+      "content": "React Hooks + Zustand + Ant-Design"
+    },
+    {
+      "label": "Node",
+      "content": "了解Node.js及MySQL，具备后端接口联调能力，能独立完成前后端开发"
+    },
+    {
+      "label": "AI提效",
+      "content": "熟练使用Claude code 等AI Agent辅助开发，熟悉Prompt Engineering"
+    }
+  ],
+  "jobs": [
+    {
+      "start": "2026.06",
+      "end": "2026.09",
+      "company": "中科星图",
+      "role": "前端开发实习生",
+      "techStack": "Vue3 + TypeScript + Cesium",
+      "highlights": [
+        {
+          "label": "Cesium地图告警标注",
+          "content": "基于Cesium独立实现告警点位标注与闪烁预警，将告警位置与状态在地图上可视化呈现，实现告警可视化新功能"
+        },
+        {
+          "label": "告警功能开发",
+          "content": "独立完成告警列表，告警详情页与接口对接，基于定时轮询实时获取告警数据；告警触发时声音自动提示，支持[本次关闭/永久关闭]两种关闭模式"
+        },
+        {
+          "label": "业务页面开发",
+          "content": "负责资源监控，雷达控制，降水预报等页面的开发与接口对接，基于Element-Plus复用卡片，表格等组件快速搭建页面；实现展现页[定时刷新/禁止刷新]一键切换，满足不同场景的数据查看需求。"
+        },
+        {
+          "label": "迭代与维护",
+          "content": "使用Git参与团队协作开发，根据业务需求持续修复前端Bug，响应需求变更，保障功能稳定迭代"
+        }
+      ]
+    },
+    {
+      "start": "2026.01",
+      "end": "2026.03",
+      "company": "杭州职卫云科技有限公司",
+      "role": "JavaScript开发实习生",
+      "techStack": "Vue2 + TypeScript + Vuex + Element UI + Egg.js",
+      "highlights": [
+        {
+          "label": "全栈功能开发",
+          "content": "独立负责某管理模块全栈实现，Vue3 + Pinia完成前端交互，egg.js + MySQL设计实现restful api，完成从数据库设计到前端渲染的完整闭环"
+        },
+        {
+          "label": "文件服务开发",
+          "content": "基于egg.js实现Office文件上传落盘，前端接入kkpreview开源组件实现文档在线预览"
+        },
+        {
+          "label": "数据可视化大屏",
+          "content": "基于Echarts封装折线图，柱状图等通用组件，定时轮询刷新数据；配合后端WebSocket实现告警消息实时推送与弹窗提醒，使用VW/VH + flex布局适配多分辨率全屏显示"
+        },
+        {
+          "label": "版本迭代与协作",
+          "content": "掌握Git基础工作流，参与特性分支开发与冲突处理；遵循ESLint规范进行代码自检，保障合并质量"
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "start": "2026.04",
+      "end": "至今",
+      "name": "AI 辅助简历制作系统",
+      "role": "开发",
+      "techStack": "React + TypeScript + Vite + Zustand + Ant Design + Node.js + Express + MySQL + pnpm monorepo + DeepSeek API",
+      "link": "https://github.com/Dx-520/LowcodePlatform-2026",
+      "highlights": [
+        {
+          "label": "项目描述",
+          "content": "面向求职者的简历制作系统：手动填写内容，系统自动排版成一页 A4，可选 AI 润色，导出可选中文字的 PDF"
+        },
+        {
+          "label": "一页自适应排版",
+          "content": "实时测量内容高度，超出一页时按「字号→行距→段距」七档自动压缩，守住 12px 可读下限；仍放不下时按相关度、信息密度、新鲜度对要点打分，给出删哪条的建议，而不是直接截断"
+        },
+        {
+          "label": "内容与模板分离",
+          "content": "一份数据驱动多套模板，每套模板是自包含文件、各自画完整张 A4，切换模板不丢失内容；新增模板只需在注册表加一行"
+        },
+        {
+          "label": "AI 改写与事实校验",
+          "content": "接入 DeepSeek 做表达润色，用规则抽取数字、日期、机构、技术名词与原文比对，改写结果多出原文没有的事实即禁用「采用」，从源头挡住编造"
+        },
+        {
+          "label": "后端与存储",
+          "content": "Express + TypeScript + MySQL，按经历与要点拆分数据表并带排序字段；保存走事务内整份覆盖，失败自动回滚；后端不可用时前端降级到本地数据"
+        }
+      ]
+    }
+  ]
+}

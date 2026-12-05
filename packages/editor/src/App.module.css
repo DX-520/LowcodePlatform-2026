@@ -1,0 +1,173 @@
+@font-face {
+  font-family: 'ZhuoTe QingYaTi';  /* 起个名字，随便叫 */
+  /* src: url('lowcodePlatform\packages\editor\src\assets\font\卓特视觉开源字体\卓特清雅体\卓特清雅体.ttf') format('truetype'); */
+  src: url('packages\editor\src\assets\font\卓特视觉开源字体\卓特自由体\卓特自由体.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap; /* 让文字加载时不阻塞显示 */
+}
+.header{
+    /* color: aquamarine; */
+     /* 1. 基础底色：极致通透的冷白，半透明 */
+  background-color: rgba(235, 245, 255, 0.08);
+
+  /* 2. 科技感核心：极浅的冷色点阵/网格（类似全息屏幕） */
+  background-image: 
+    /* 竖线网格 - 透明度极低，只有凑近才有感觉 */
+    linear-gradient(90deg, rgba(0, 150, 255, 0.06) 1px, transparent 1px),
+    /* 横线网格 */
+    linear-gradient(180deg, rgba(0, 150, 255, 0.06) 1px, transparent 1px),
+    /* 主光晕 - 左上角淡蓝发光 */
+    radial-gradient(circle at 20% 30%, rgba(100, 200, 255, 0.20) 0%, transparent 55%),
+    /* 次光晕 - 右下角科技蓝光 */
+    radial-gradient(circle at 80% 70%, rgba(60, 160, 255, 0.12) 0%, transparent 45%);
+  
+  background-size: 
+    40px 40px,  /* 网格尺寸，调大更通透 */
+    40px 40px,
+    100% 100%,
+    100% 100%;
+  
+  background-blend-mode: normal, normal, normal, normal;
+
+  /* 3. 替代边框的科技感：内发光 + 外泛光（没有实线边框） */
+  box-shadow: 
+    /* 内部上方的冷光晕（替代顶部边框） */
+    inset 0 1px 0 rgba(150, 220, 255, 0.5),
+    /* 内部四周的微弱蓝光 */
+    inset 0 0 60px rgba(0, 140, 255, 0.08),
+    /* 外部底部的环境泛光（让容器浮起来） */
+    0 8px 32px rgba(0, 120, 255, 0.10);
+
+  /* 4. 毛玻璃效果（让背景透得更梦幻） */
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+
+  /* 必须相对定位，以便容纳伪元素能量条 */
+  position: relative;
+  isolation: isolate;
+}
+.header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  /* 动态流光渐变 */
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    #00aaff 20%, 
+    #0088ff 50%, 
+    #00aaff 80%, 
+    transparent 100%
+  );
+  filter: blur(0.5px);
+  box-shadow: 
+    0 0 20px #0088ff,
+    0 0 60px rgba(0, 136, 255, 0.3);
+  z-index: 1;
+  pointer-events: none;
+}
+.header::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0, 180, 255, 0.15), transparent);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.title{
+    color: rgba(0, 120, 255, 0.95);   /* 深蓝，接近#0078ff */
+    text-shadow: 
+    0 0 15px #0066ff,
+    0 0 40px rgba(0, 80, 255, 0.25);
+    font-family: 'ZhuoTe QingYaTi', sans-serif;
+}
+
+.left{
+    background-color: rgba(235, 245, 255, 0.08);
+    background-image: 
+    /* 竖线网格 - 透明度极低，只有凑近才有感觉 */
+    linear-gradient(90deg, rgba(0, 150, 255, 0.06) 1px, transparent 1px),
+    /* 横线网格 */
+    linear-gradient(180deg, rgba(0, 150, 255, 0.06) 1px, transparent 1px),
+    /* 主光晕 - 左上角淡蓝发光 */
+    radial-gradient(circle at 20% 30%, rgba(100, 200, 255, 0.20) 0%, transparent 55%),
+    /* 次光晕 - 右下角科技蓝光 */
+    radial-gradient(circle at 80% 70%, rgba(60, 160, 255, 0.12) 0%, transparent 45%);
+    background-size: 
+    40px 40px,  /* 网格尺寸，调大更通透 */
+    40px 40px,
+    100% 100%,
+    100% 100%;
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+    position: relative;
+    isolation: isolate;
+}
+.right{
+    background-color: rgba(235, 245, 255, 0.08);
+    background-image: 
+    /* 竖线网格 - 透明度极低，只有凑近才有感觉 */
+    linear-gradient(90deg, rgba(0, 150, 255, 0.06) 1px, transparent 1px),
+    /* 横线网格 */
+    linear-gradient(180deg, rgba(0, 150, 255, 0.06) 1px, transparent 1px),
+    /* 主光晕 - 左上角淡蓝发光 */
+    radial-gradient(circle at 20% 30%, rgba(100, 200, 255, 0.20) 0%, transparent 55%),
+    /* 次光晕 - 右下角科技蓝光 */
+    radial-gradient(circle at 80% 70%, rgba(60, 160, 255, 0.12) 0%, transparent 45%);
+    background-size: 
+    40px 40px,  /* 网格尺寸，调大更通透 */
+    40px 40px,
+    100% 100%,
+    100% 100%;
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+}
+.content{
+    background-color: rgba(235, 245, 255, 0.08);
+    background-image: 
+    /* 竖线网格 - 透明度极低，只有凑近才有感觉 */
+    linear-gradient(90deg, rgba(0, 150, 255, 0.06) 1px, transparent 1px),
+    /* 横线网格 */
+    linear-gradient(180deg, rgba(0, 150, 255, 0.06) 1px, transparent 1px),
+    /* 主光晕 - 左上角淡蓝发光 */
+    radial-gradient(circle at 20% 30%, rgba(100, 200, 255, 0.20) 0%, transparent 55%),
+    /* 次光晕 - 右下角科技蓝光 */
+    radial-gradient(circle at 80% 70%, rgba(60, 160, 255, 0.12) 0%, transparent 45%);
+    background-size: 
+    40px 40px,  /* 网格尺寸，调大更通透 */
+    40px 40px,
+    100% 100%,
+    100% 100%;
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+}
+.contentAll{
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+  background-color:#0b1426; /* 兜底色:图片加载失败时不透出 antd 灰/白 */
+}
+.musicBtn,.exportBtn{
+  border: 1px solid #0066ff;
+  background-color: transparent;
+  color: rgba(0, 120, 255, 0.95);
+}
+.templateSelect{
+  border: 1px solid #0066ff;
+  background-color: transparent;
+  color: rgba(0, 120, 255, 0.95);
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.templateSelect option{
+  background-color: #0b1426;
+  color: #dbeafe;
+}

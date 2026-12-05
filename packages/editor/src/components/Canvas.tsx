@@ -2,7 +2,7 @@
 import { useDroppable } from '@dnd-kit/core';
 import { useEditorStore } from '../store';
 import { Button, Input, Typography } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ComponentSchema } from '@lowcode/types';
 import {
   SortableContext,
@@ -10,12 +10,13 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { componentRegistry } from '@lowcode/components';
+import { componentRegistry, getTemplate } from '@lowcode/components';
+import { PAPER } from '../paper';
 
 const { Paragraph } = Typography;
 
 // --------------------------------------------------
-// SortableItem：负责拖拽 + 点击选中 + 选中边框
+// SortableItem：整块内容可拖拽；点击选中交给 PointerSensor 的移动阈值区分
 // --------------------------------------------------
 const SortableItem = ({
   id,
@@ -38,53 +39,27 @@ const SortableItem = ({
     zIndex: isDragging ? 999 : 'auto',
     position: 'relative' as const,
     width: '100%',
-    // 选中态：左侧深色指示条 + 浅灰底
-    borderLeft: isSelected ? '3px solid #374151' : '3px solid transparent',
+    // 选中态用 inset 阴影画指示条，不占布局宽度 → 预览和 PDF 排版一致
+    boxShadow: isSelected ? 'inset 3px 0 0 #374151' : 'none',
     backgroundColor: isSelected ? '#f9fafb' : 'transparent',
     borderRadius: '0 4px 4px 0',
     boxSizing: 'border-box' as const,
-    // display: 'flex',      // 让手柄和内容并排
-    // alignItems: 'flex-start',
+    cursor: 'grab',
+    touchAction: 'none' as const,
   };
 
   return (
-    <div ref={setNodeRef} style={style}>
-      {/* 极简手柄：只有悬停时隐约可见，放在内容左侧 */}
-      <div
-        {...attributes}
-        {...listeners}
-        style={{
-          cursor: 'grab',
-          width: 12,                   // 很窄
-          minHeight: 5,
-          background: 'transparent',
-          flexShrink: 0,
-          transition: 'background 0.2s',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginRight: 4,
-        }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
-        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-      >
-        {/* 手柄视觉提示：两个小灰点 */}
-        <div style={{ display: 'flex', gap: 2 }}>
-          <div style={{ width: 3, height: 3, borderRadius: '50%', background: '#ccc' }} />
-          <div style={{ width: 3, height: 3, borderRadius: '50%', background: '#ccc' }} />
-        </div>
-      </div>
-
-      {/* 内容区：只有这里响应点击，不参与拖拽 */}
-      <div
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-        style={{ flex: 1, cursor: 'pointer' }}
-      >
-        {children}
-      </div>
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+    >
+      {children}
     </div>
   );
 };
@@ -94,20 +69,34 @@ const SortableItem = ({
 // Canvas 主组件
 // --------------------------------------------------
 export const Canvas = () => {
-  const { components, selectedId, setSelectedId, deleteComponent } = useEditorStore();
+  const { components, selectedId, setSelectedId, deleteComponent, templateId } = useEditorStore();
+  const template = getTemplate(templateId);
   const [scale, setScale] = useState(1);
+  const [paperHeight, setPaperHeight] = useState<number>(PAPER.height);
+  const paperRef = useRef<HTMLDivElement | null>(null);
 
   const { setNodeRef } = useDroppable({
     id: 'canvas-drop-zone',
   });
 
+  // 纸张高度跟随内容：超出 A4 的部分在画布里也要看得见、能编辑
+  useEffect(() => {
+    const el = paperRef.current;
+    if (!el) return;
+    const update = () => setPaperHeight(Math.max(PAPER.height, Math.ceil(el.offsetHeight)));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   // 计算缩放比例，让 A4 纸适配视口高度
   useEffect(() => {
     const calcScale = () => {
       const headerH = 64;
-      const padding = 40;
+      const padding = 64; // 24 顶部留白 + 40 底部余量
       const available = window.innerHeight - headerH - padding;
-      setScale(Math.min(1, available / 1123));
+      setScale(Math.min(1, available / PAPER.height));
     };
     calcScale();
     window.addEventListener('resize', calcScale);
@@ -130,7 +119,8 @@ export const Canvas = () => {
     // 1. 先从注册表找新简历组件
     const module = componentRegistry[comp.type];
     if (module) {
-      return module.render(comp);
+      // 把当前模板的样式传下去：内容不变，只换皮
+      return module.render(comp, { styles: template.styles });
     }
 
     // 2. 旧通用组件的渲染（保留原有逻辑，但不再套任何外层 div）
@@ -173,6 +163,7 @@ export const Canvas = () => {
     <div
       style={{
         minHeight: '100%',
+        paddingTop: 24,
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'flex-start',
@@ -181,26 +172,65 @@ export const Canvas = () => {
       {/* 外层容器：高度跟随缩放后的纸张 */}
       <div
         style={{
-          width: 794 * scale,
-          height: 1123 * scale,
-          overflow: 'hidden',
+          width: PAPER.width * scale,
+          height: paperHeight * scale,
+          overflow: 'visible',
         }}
       >
-        {/* 内层纸张：始终 A4 尺寸，通过 scale 缩到外层 */}
+        {/* 纸张：高度随内容增长，不再裁掉超出 A4 的部分 */}
         <div
           id="resume-paper"
-          ref={setNodeRef}
+          data-template={template.id}
+          ref={(node) => {
+            setNodeRef(node);
+            paperRef.current = node;
+          }}
           style={{
-            width: 794,
-            height: 1123,
-            background: '#fff',
+            ...template.styles.page,
+            width: PAPER.width,
+            minHeight: PAPER.height,
+            position: 'relative',
+            background: '#ffffff',
             boxShadow: '0 -2px 8px rgba(0,0,0,0.06), 0 2px 12px rgba(0,0,0,0.1)',
-            padding: 5,
+            padding: PAPER.padding,
+            boxSizing: 'border-box',
             transform: `scale(${scale})`,
             transformOrigin: 'top left',
             transition: 'box-shadow 0.2s',
           }}
         >
+          {paperHeight > PAPER.height + 4 && (
+            <>
+              <div
+                style={{
+                  position: 'absolute',
+                  top: PAPER.height,
+                  left: 0,
+                  right: 0,
+                  borderTop: '2px dashed #ff4d4f',
+                  pointerEvents: 'none',
+                  zIndex: 20,
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  top: PAPER.height + 6,
+                  right: 0,
+                  background: 'rgba(255, 77, 79, 0.12)',
+                  color: '#cf1322',
+                  fontSize: 12,
+                  padding: '2px 8px',
+                  borderRadius: 4,
+                  pointerEvents: 'none',
+                  zIndex: 20,
+                }}
+              >
+                超出 A4 一页 {paperHeight - PAPER.height}px，打印会另起一页
+              </div>
+            </>
+          )}
+
           {components.length === 0 ? (
             <p style={{ color: '#999', textAlign: 'center' }}>请把左侧组件拖拽到这里</p>
           ) : (

@@ -1,0 +1,45 @@
+/* 打印样式：只输出 #print-root，其余界面全部隐藏。
+   走浏览器原生打印管线 → 文字型 PDF（文字可选、可检索、字体子集嵌入）。 */
+
+#print-root {
+  display: none;
+  /* 让模板里的底色/色块也能打进 PDF（商务蓝模板的深色页眉靠这个） */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* 隐藏应用本体和 antd 弹层，只留打印页 */
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    background: #fff;
+    color: #111;
+    overflow: visible;
+  }
+
+  /* 不要让一条经历被切到两页 */
+  #print-root .print-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #print-root img {
+    max-width: 100%;
+  }
+}

@@ -1,0 +1,67 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family:
+    'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', 'Noto Sans CJK SC',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 打印 / 导出 PDF ---------- */
+@media print {
+  /* 页边距交给 @page 管：每一页（包括第 2 页）都自动留出同样的边距。
+     屏幕上是 794×1123 的纸 + 40px 内边距，打印时就是 A4 + 40px 页边距，两边对得上。 */
+  @page {
+    size: A4;
+    margin: 40px;
+  }
+
+  html,
+  body {
+    background: #fff;
+  }
+
+  /* 左栏编辑面板、按钮全部不打印 */
+  .no-print {
+    display: none !important;
+  }
+
+  .print-root {
+    display: block !important;
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+
+  .print-main {
+    display: block !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .print-scaler {
+    width: auto !important;
+    height: auto !important;
+  }
+
+  /* 去掉屏幕上的缩放、阴影、纸边距。
+     高度不能写死 297mm：写死之后超出的内容会被直接裁掉，而不是排到第 2 页。
+     内边距归零：边距已经交给 @page 了，再加一遍就重复了。 */
+  .print-paper {
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    transform: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

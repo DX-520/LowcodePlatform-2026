@@ -1,0 +1,199 @@
+/* className 落在 .ant-modal 面板本身，直接把整块白底换掉 */
+.modalRoot {
+  background: #0b1b33 !important;
+  border-radius: 8px;
+}
+
+/* 弹窗整体（antd 默认白底会透出来，必须按根类名全局覆盖） */
+.modalRoot :global(.ant-modal-content) {
+  background: #0b1b33 !important;
+  color: #bfe6ff !important;
+}
+.modalRoot :global(.ant-modal-header),
+.modalRoot :global(.ant-modal-body) {
+  background: #0b1b33 !important;
+  color: #bfe6ff !important;
+}
+.modalRoot :global(.ant-modal-header) {
+  border-bottom: 1px solid rgba(0, 170, 255, 0.25) !important;
+}
+.modalRoot :global(.ant-modal-title) {
+  color: #58c6ff !important;
+}
+.modalRoot :global(.ant-modal-close-x) {
+  color: #8fd3ff !important;
+}
+.modalRoot :global(.ant-btn-default) {
+  background: rgba(8, 28, 56, 0.65) !important;
+  border-color: rgba(0, 170, 255, 0.4) !important;
+  color: #bfe6ff !important;
+}
+.modalRoot :global(.ant-btn-primary) {
+  background: #1677ff !important;
+  border-color: #1677ff !important;
+  color: #ffffff !important;
+}
+
+/* 下拉选项渲染在 body 上，单独给 popupClassName 覆盖 */
+.dropdown :global(.ant-select-dropdown) {
+  background: #0b1b33 !important;
+}
+.dropdown :global(.ant-select-item) {
+  color: #bfe6ff !important;
+}
+.dropdown :global(.ant-select-item-option-active),
+.dropdown :global(.ant-select-item-option-selected) {
+  background: rgba(0, 170, 255, 0.18) !important;
+}
+
+.modal {
+  color: #bfe6ff;
+  font-size: 13px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.label {
+  width: 96px;
+  flex-shrink: 0;
+  color: #8fd3ff;
+}
+
+.select,
+.input {
+  flex: 1;
+}
+
+.modal :global(.ant-select-selector),
+.modal :global(.ant-input),
+.modal :global(.ant-input-affix-wrapper),
+.modal :global(textarea.ant-input) {
+  background: rgba(8, 28, 56, 0.8) !important;
+  border-color: rgba(0, 170, 255, 0.45) !important;
+  color: #d9f1ff !important;
+}
+.modal :global(.ant-input-affix-wrapper .ant-input) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.modal :global(.ant-input-password-icon) {
+  color: #8fd3ff !important;
+}
+
+.modal :global(.ant-select-selection-item),
+.modal :global(.ant-input::placeholder),
+.modal :global(textarea.ant-input::placeholder) {
+  color: #9fd8ff !important;
+}
+
+.field {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid rgba(0, 170, 255, 0.25);
+  border-radius: 6px;
+  background: rgba(8, 28, 56, 0.45);
+}
+
+.fieldTitle {
+  color: #58c6ff;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.original {
+  color: #8fb8d8;
+  font-size: 12px;
+  margin-bottom: 8px;
+  line-height: 1.6;
+}
+
+.textarea {
+  width: 100%;
+}
+
+.notice {
+  margin-top: 10px;
+  color: #ffc069;
+  font-size: 12px;
+}
+
+.empty {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px dashed rgba(0, 170, 255, 0.3);
+  border-radius: 6px;
+  color: #8fb8d8;
+  line-height: 1.7;
+}
+
+.result {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 6px;
+  background: rgba(0, 140, 255, 0.08);
+}
+
+.pass {
+  color: #95de64;
+  line-height: 1.7;
+}
+
+.fail {
+  color: #ff9c9c;
+  line-height: 1.7;
+}
+
+.tags {
+  margin-top: 8px;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(0, 170, 255, 0.2);
+}
+
+/* 自绘按钮，不走 antd */
+.actionBtn {
+  padding: 7px 18px;
+  border-radius: 6px;
+  border: 1px solid #1677ff;
+  background: #1677ff;
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.actionBtn:hover:not(:disabled) {
+  background: #4096ff;
+  border-color: #4096ff;
+  box-shadow: 0 0 12px rgba(0, 170, 255, 0.35);
+}
+
+.actionBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  background: rgba(8, 28, 56, 0.7);
+  border-color: rgba(0, 170, 255, 0.45);
+  color: #bfe6ff;
+}
+
+.secondaryBtn:hover:not(:disabled) {
+  background: rgba(0, 140, 255, 0.18);
+  border-color: #00aaff;
+  box-shadow: 0 0 12px rgba(0, 170, 255, 0.25);
+}
