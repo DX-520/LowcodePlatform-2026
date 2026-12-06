@@ -59,6 +59,7 @@ type ProjectRow = RowDataPacket & {
   role: string
   tech_stack: string | null
   link: string | null
+  url: string | null
 }
 
 type HighlightRow = RowDataPacket & {
@@ -87,7 +88,7 @@ export async function readResume(userId: number): Promise<ResumeData | null> {
     [r.id],
   )
   const [projectRows] = await pool.query<ProjectRow[]>(
-    `SELECT id, start_text, end_text, name, role, tech_stack, link
+    `SELECT id, start_text, end_text, name, role, tech_stack, link, url
        FROM projects WHERE resume_id = ? ORDER BY sort, id`,
     [r.id],
   )
@@ -147,6 +148,7 @@ export async function readResume(userId: number): Promise<ResumeData | null> {
       role: p.role,
       ...(p.tech_stack ? { techStack: p.tech_stack } : {}),
       ...(p.link ? { link: p.link } : {}),
+      ...(p.url ? { url: p.url } : {}),
       highlights: projectHl.get(p.id) ?? [],
     })),
   }
@@ -260,8 +262,8 @@ export async function replaceResume(
     for (const [i, project] of data.projects.entries()) {
       const [result] = await conn.execute(
         `INSERT INTO projects
-           (resume_id, start_text, end_text, name, role, tech_stack, link, sort)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           (resume_id, start_text, end_text, name, role, tech_stack, link, url, sort)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           resumeId,
           project.start,
@@ -270,6 +272,7 @@ export async function replaceResume(
           project.role,
           project.techStack ?? null,
           project.link ?? null,
+          project.url ?? null,
           i,
         ],
       )
@@ -342,6 +345,7 @@ export function validateResume(input: unknown): ResumeData {
         ? { techStack: requireString(item.techStack, `projects[${i}].techStack`) }
         : {}),
       ...(item.link ? { link: requireString(item.link, `projects[${i}].link`) } : {}),
+      ...(item.url ? { url: requireString(item.url, `projects[${i}].url`) } : {}),
       highlights: requireArray(item.highlights, `projects[${i}].highlights`).map((h, k) => {
         const hl = requireObject(h, `projects[${i}].highlights[${k}]`)
         return {

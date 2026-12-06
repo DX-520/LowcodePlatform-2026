@@ -35,3 +35,5 @@ Thumbs.db
 
 # Netlify 配置
 .netlify/
+# 部署产物
+resume-deploy.tar.gz

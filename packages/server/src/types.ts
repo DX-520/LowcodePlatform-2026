@@ -33,6 +33,7 @@ export type Project = {
   role: string
   techStack?: string
   link?: string
+  url?: string
   highlights: Highlight[]
 }
 

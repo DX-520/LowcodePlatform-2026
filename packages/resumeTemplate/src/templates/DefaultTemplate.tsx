@@ -148,6 +148,12 @@ const DefaultTemplate = ({ data, typo }: Props) => {
               {project.link}
             </p>
           )}
+          {project.url && (
+            <p style={{ margin: `${gap}px 0` }}>
+              <strong>项目地址：</strong>
+              {project.url}
+            </p>
+          )}
           {project.highlights.map((h, j) => (
             <p key={j} data-cut={`project:${i}:${j}`} style={{ margin: `${gap}px 0` }}>
               <strong>{h.label}：</strong>

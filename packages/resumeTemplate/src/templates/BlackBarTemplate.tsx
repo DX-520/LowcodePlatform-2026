@@ -160,6 +160,12 @@ const BlackBarTemplate = ({ data, typo }: TemplateProps) => {
               {project.link}
             </p>
           )}
+          {project.url && (
+            <p style={{ margin: `${gap}px 0` }}>
+              <strong>项目地址：</strong>
+              {project.url}
+            </p>
+          )}
           {project.highlights.map((h, j) => (
             <p
               key={j}

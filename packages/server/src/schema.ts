@@ -94,6 +94,7 @@ const CREATE_TABLES = [
     role       VARCHAR(100) NOT NULL DEFAULT '',
     tech_stack VARCHAR(255) NULL,
     link       VARCHAR(255) NULL,
+    url        VARCHAR(255) NULL,
     sort       INT NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     KEY idx_projects_resume (resume_id, sort),
@@ -130,7 +131,19 @@ export async function initSchema(): Promise<void> {
   })
   for (const sql of CREATE_TABLES) await conn.query(sql)
   await ensureResumeUserId(conn)
+  await ensureProjectUrl(conn)
   await conn.end()
+}
+
+/** 老库升级：2026-12-06 加的项目在线地址列 */
+async function ensureProjectUrl(conn: Connection): Promise<void> {
+  const [cols] = await conn.query<RowDataPacket[]>(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'projects' AND COLUMN_NAME = 'url'`,
+    [DB.database],
+  )
+  if (cols.length > 0) return
+  await conn.query('ALTER TABLE projects ADD COLUMN url VARCHAR(255) NULL AFTER link')
 }
 
 /**

@@ -75,6 +75,7 @@ const ProjectsForm = ({ projects, onChange, jobIntention }: Props) => {
         role: '',
         techStack: '',
         link: '',
+        url: '',
         highlights: [],
       },
     ])
@@ -168,13 +169,23 @@ const ProjectsForm = ({ projects, onChange, jobIntention }: Props) => {
             />
           </div>
 
-          <div style={{ marginBottom: 12 }}>
+          <div style={{ marginBottom: 8 }}>
             <label style={labelStyle}>仓库地址（留空则不显示）</label>
             <input
               style={inputStyle}
               value={project.link ?? ''}
               placeholder="https://github.com/..."
               onChange={(e) => update(i, { link: e.target.value })}
+            />
+          </div>
+
+          <div style={{ marginBottom: 12 }}>
+            <label style={labelStyle}>项目地址（在线演示，留空则不显示）</label>
+            <input
+              style={inputStyle}
+              value={project.url ?? ''}
+              placeholder="http://你的服务器IP"
+              onChange={(e) => update(i, { url: e.target.value })}
             />
           </div>
 

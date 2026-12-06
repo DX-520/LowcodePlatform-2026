@@ -1,6 +1,16 @@
-import 'dotenv/config'
+import { fileURLToPath } from 'node:url'
+import { config as loadEnv } from 'dotenv'
 import mysql from 'mysql2/promise'
 import type { Pool } from 'mysql2/promise'
+
+/**
+ * 按"这个文件旁边"找 .env，而不是按启动目录找。
+ *
+ * 开发时进程在 packages/server 下跑，生产时 PM2 可能在 /opt/resume 下起，
+ * 两者的 cwd 不一样。写死相对位置，两种跑法都读得到同一个 .env。
+ * 路径是 ../.env：src/db.ts 和 dist/db.js 都会指向 packages/server/.env。
+ */
+loadEnv({ path: fileURLToPath(new URL('../.env', import.meta.url)) })
 
 /**
  * 数据库连接的唯一出口。

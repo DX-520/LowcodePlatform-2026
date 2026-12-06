@@ -50,8 +50,10 @@ export type Project = {
   /** "开发" */
   role: string
   techStack?: string
-  /** 仓库 / 预览地址，有值才画"GitHub仓库：…"这一行 */
+  /** 仓库地址，有值才画"GitHub仓库：…" */
   link?: string
+  /** 在线演示地址，有值和 link 并排画在同一行 */
+  url?: string
   highlights: Highlight[]
 }
 
