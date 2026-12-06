@@ -64,7 +64,7 @@ export type ResumeData = {
   jobIntention: string
   phone: string
   email: string
-  /** 头像地址，没有就不画照片框 */
+  /** 证件照：现在存的是 base64 数据地址（浏览器里裁好 3:4 再转），没有就不画照片框 */
   photo?: string
   education: {
     /** "江西农业大学" */

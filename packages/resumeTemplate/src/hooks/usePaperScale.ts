@@ -2,14 +2,24 @@ import { useEffect, useState } from 'react'
 import { A4, PANEL } from '../constants'
 
 /**
- * 窗口变小或变窄时，整张纸等比缩小，保证一屏看全。
+ * 纸张在屏幕上缩放多少。
  * 注意：缩放只影响"看起来多大"，不影响布局尺寸，所以测量永远以 CSS 像素为准。
+ *
+ * 桌面：纸放在右边那块地方，宽和高都要塞得下，所以取两者的更小值。
+ * 手机：纸独占整屏，宽度是唯一的瓶颈，高度靠上下滚动解决——
+ *       所以手机上只按宽度算，否则竖着算出来的比例会让纸小得没法看。
  */
-export function usePaperScale() {
+export function usePaperScale(mobile = false) {
   const [scale, setScale] = useState(1)
 
   useEffect(() => {
     const fit = () => {
+      if (mobile) {
+        // 左右各留 12px 白边
+        setScale(Math.min(1, (window.innerWidth - 24) / A4.width))
+        return
+      }
+
       const availableHeight = window.innerHeight - 64
       const availableWidth = window.innerWidth - PANEL - 64
       setScale(
@@ -23,7 +33,7 @@ export function usePaperScale() {
     fit()
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
-  }, [])
+  }, [mobile])
 
   return scale
 }

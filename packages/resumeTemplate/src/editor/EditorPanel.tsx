@@ -11,16 +11,8 @@ import type { DataSource } from '../data/useResumeStore'
 import type { FitEngine } from '../layout/useFitEngine'
 import { PANEL } from '../constants'
 import { TEMPLATES } from '../templates/registry'
-
-/** 左栏的分区。点哪个，就只显示哪个的表单 */
-type TabKey = 'basic' | 'skills' | 'jobs' | 'projects'
-
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'basic', label: '基本信息' },
-  { key: 'skills', label: '专业技能' },
-  { key: 'jobs', label: '实习经历' },
-  { key: 'projects', label: '项目经历' },
-]
+import { TABS, sourceBadge } from './common'
+import type { TabKey } from './common'
 
 const buttonBase: CSSProperties = {
   flex: 1,
@@ -74,13 +66,6 @@ type Props = {
   /** 账号是空的，但浏览器里有游客草稿 */
   guestDraftWaiting: boolean
   onImportGuest: () => void
-}
-
-/** 数据存在哪：答辩时一眼看得出"这是从库里读的" */
-const sourceBadge = (source: DataSource) => {
-  if (source === 'cloud') return { text: '云端', color: '#15803d' }
-  if (source === 'guest') return { text: '本机', color: '#b45309' }
-  return { text: '连接中…', color: '#6b7280' }
 }
 
 /**

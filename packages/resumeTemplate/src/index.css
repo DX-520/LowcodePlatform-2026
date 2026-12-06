@@ -15,6 +15,34 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* ---------- 手机版 ---------- */
+
+/* 100vh 在手机浏览器里是"地址栏缩起来时"的高度，一动就跳；
+   dvh 是"真正看得见的高度"。老内核不认识 dvh 时就退回 100vh。 */
+.app-mobile {
+  height: 100vh;
+}
+@supports (height: 100dvh) {
+  .app-mobile {
+    height: 100dvh;
+  }
+}
+
+.mobile-root {
+  height: 100%;
+}
+
+/* iOS 的规矩：输入框字号小于 16px，一点就自动放大整页，而且放大后不缩回来。
+   四个表单、两个弹窗里的 input 都受影响，所以在这里统一抬到 16px，
+   不去改每个组件里写死的 13px。 */
+@media (max-width: 768px) {
+  input:not([type='file']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 /* ---------- 打印 / 导出 PDF ---------- */
 @media print {
   /* 页边距交给 @page 管：每一页（包括第 2 页）都自动留出同样的边距。
@@ -63,5 +91,27 @@ body {
     margin: 0 !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  /* 手机版：编辑区不打印；纸哪怕正"隐身"着也要打出来 */
+  .app-mobile {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .mobile-root {
+    height: auto !important;
+    display: block !important;
+  }
+
+  .mobile-edit {
+    display: none !important;
+  }
+
+  .mobile-paper {
+    position: static !important;
+    display: block !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
   }
 }

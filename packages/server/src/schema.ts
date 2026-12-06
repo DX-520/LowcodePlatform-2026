@@ -34,7 +34,8 @@ const CREATE_TABLES = [
     job_intention VARCHAR(100) NOT NULL DEFAULT '',
     phone         VARCHAR(30)  NOT NULL DEFAULT '',
     email         VARCHAR(100) NOT NULL DEFAULT '',
-    photo         VARCHAR(255) NULL,
+    -- 证件照存的是 base64 数据地址，varchar 装不下，用 MEDIUMTEXT
+    photo         MEDIUMTEXT NULL,
     school        VARCHAR(100) NOT NULL DEFAULT '',
     major         VARCHAR(100) NOT NULL DEFAULT '',
     graduation    VARCHAR(50)  NOT NULL DEFAULT '',
@@ -132,7 +133,24 @@ export async function initSchema(): Promise<void> {
   for (const sql of CREATE_TABLES) await conn.query(sql)
   await ensureResumeUserId(conn)
   await ensureProjectUrl(conn)
+  await ensurePhotoText(conn)
   await conn.end()
+}
+
+/**
+ * 老库升级：2026-12-06 证件照改成"浏览器里裁剪 + base64 存库"。
+ * 原来的 VARCHAR(255) 只够存个路径，装不下几万字符的 base64，撑炸了会截断成废数据。
+ */
+async function ensurePhotoText(conn: Connection): Promise<void> {
+  const [cols] = await conn.query<RowDataPacket[]>(
+    `SELECT DATA_TYPE FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'resumes' AND COLUMN_NAME = 'photo'`,
+    [DB.database],
+  )
+  if (cols.length === 0) return
+  if (String(cols[0].DATA_TYPE).toLowerCase() === 'mediumtext') return
+
+  await conn.query('ALTER TABLE resumes MODIFY COLUMN photo MEDIUMTEXT NULL')
 }
 
 /** 老库升级：2026-12-06 加的项目在线地址列 */

@@ -73,7 +73,8 @@ const AuthDialog = ({ onLogin, onRegister, onClose }: Props) => {
     >
       <div
         style={{
-          width: 380,
+          // 手机上别顶满屏，两边各留 12px
+          width: 'min(380px, calc(100vw - 24px))',
           background: '#fff',
           borderRadius: 8,
           padding: 24,

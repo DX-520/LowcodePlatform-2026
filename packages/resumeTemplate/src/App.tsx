@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
 import EditorPanel from './editor/EditorPanel'
 import PaperPreview from './components/PaperPreview'
+import MobileShell from './mobile/MobileShell'
 import AuthDialog from './components/AuthDialog'
 import { useAuth } from './hooks/useAuth'
 import { useResumeStore } from './data/useResumeStore'
 import { useFitEngine } from './layout/useFitEngine'
 import { usePaperScale } from './hooks/usePaperScale'
+import { useIsMobile } from './hooks/useIsMobile'
 import { useTemplateChoice } from './hooks/useTemplateChoice'
 import { exportResumePdf } from './lib/exportPdf'
 import { findTemplate } from './templates/registry'
@@ -30,7 +32,9 @@ function App() {
 
   // 量尺容器：排版引擎从这里读内容高度
   const contentRef = useRef<HTMLDivElement>(null)
-  const scale = usePaperScale()
+  // 手机和桌面是同一份数据、同一个排版引擎，只是外壳不同
+  const isMobile = useIsMobile()
+  const scale = usePaperScale(isMobile)
   const engine = useFitEngine(data, setData, contentRef)
 
   // 模板选择和内容数据是两套独立的存储：换模板永远不碰内容
@@ -54,44 +58,64 @@ function App() {
     setStatus('已退出登录')
   }
 
+  const handleImportGuest = async () => {
+    try {
+      await store.importGuestDraft()
+      setStatus('游客内容已存入账号')
+    } catch (err) {
+      setStatus(`导入失败：${(err as Error).message}`)
+    }
+  }
+
+  /** 两块外壳共用的那堆 props，写一遍省得两边对不齐 */
+  const shared = {
+    data,
+    onChange: setData,
+    engine,
+    onSave: handleSave,
+    saving,
+    status,
+    onExport: () => exportResumePdf(data),
+    templateId,
+    onTemplateChange: setTemplateId,
+    source: store.source,
+    user: auth.user?.email ?? null,
+    onOpenAuth: () => setAuthOpen(true),
+    onLogout: handleLogout,
+    guestDraftWaiting: store.guestDraftWaiting,
+    onImportGuest: handleImportGuest,
+  }
+
   return (
     <div
-      className="print-root"
-      style={{ display: 'flex', minHeight: '100vh', background: '#e5e7eb' }}
+      className={`print-root${isMobile ? ' app-mobile' : ''}`}
+      style={{
+        display: isMobile ? 'block' : 'flex',
+        minHeight: isMobile ? undefined : '100vh',
+        overflow: isMobile ? 'hidden' : undefined,
+        background: '#e5e7eb',
+      }}
     >
-      <EditorPanel
-        data={data}
-        onChange={setData}
-        engine={engine}
-        onSave={handleSave}
-        saving={saving}
-        status={status}
-        onExport={() => exportResumePdf(data)}
-        templateId={templateId}
-        onTemplateChange={setTemplateId}
-        source={store.source}
-        user={auth.user?.email ?? null}
-        onOpenAuth={() => setAuthOpen(true)}
-        onLogout={handleLogout}
-        guestDraftWaiting={store.guestDraftWaiting}
-        onImportGuest={async () => {
-          try {
-            await store.importGuestDraft()
-            setStatus('游客内容已存入账号')
-          } catch (err) {
-            setStatus(`导入失败：${(err as Error).message}`)
-          }
-        }}
-      />
-
-      <PaperPreview
-        data={data}
-        typo={engine.typo}
-        Template={template.Component}
-        scale={scale}
-        contentRef={contentRef}
-        overflow={engine.overflow}
-      />
+      {isMobile ? (
+        <MobileShell
+          {...shared}
+          template={template.Component}
+          scale={scale}
+          contentRef={contentRef}
+        />
+      ) : (
+        <>
+          <EditorPanel {...shared} />
+          <PaperPreview
+            data={data}
+            typo={engine.typo}
+            Template={template.Component}
+            scale={scale}
+            contentRef={contentRef}
+            overflow={engine.overflow}
+          />
+        </>
+      )}
 
       {authOpen && (
         <AuthDialog

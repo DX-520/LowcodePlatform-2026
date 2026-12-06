@@ -14,6 +14,8 @@ type Props = {
   contentRef: RefObject<HTMLDivElement | null>
   /** 超出安全区的高度（0 表示没超） */
   overflow: number
+  /** 纸四周留多少白：桌面 32，手机 12（屏幕本来就窄） */
+  padding?: number
 }
 
 /**
@@ -27,15 +29,18 @@ const PaperPreview = ({
   scale,
   contentRef,
   overflow,
+  padding = 32,
 }: Props) => (
   <main
     className="print-main"
     style={{
       flex: 1,
       display: 'flex',
-      justifyContent: 'center',
+      // 用子元素的 margin:auto 居中，而不是 justifyContent:center——
+      // 后者在"纸张比容器宽"（手机上点"看清楚"）时会把左边挤到滚不到的地方
+      justifyContent: 'flex-start',
       alignItems: 'flex-start',
-      padding: 32,
+      padding,
       overflow: 'auto',
     }}
   >
@@ -45,6 +50,7 @@ const PaperPreview = ({
         width: A4.width * scale,
         height: A4.height * scale,
         flexShrink: 0,
+        margin: '0 auto',
       }}
     >
       <div

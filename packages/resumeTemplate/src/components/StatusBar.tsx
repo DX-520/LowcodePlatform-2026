@@ -11,6 +11,8 @@ type Props = {
   overflow: number
   overflowLines: number
   atFloor: boolean
+  /** 手机版：压成一行，别把屏幕吃掉 */
+  compact?: boolean
 }
 
 /** 左栏顶部常驻：内容多高、一页能放多少、还剩多少、系统压到了第几档 */
@@ -22,6 +24,7 @@ const StatusBar = ({
   overflow,
   overflowLines,
   atFloor,
+  compact = false,
 }: Props) => {
   const color = fitColor(remain)
 
@@ -35,6 +38,39 @@ const StatusBar = ({
         : remain <= 40
           ? `快满了，只剩 ${remain}px`
           : `还剩 ${remain}px`
+
+  /** 手机上屏幕窄，同一句话得说短：只留结论，细节到桌面上看 */
+  const shortText =
+    measured.height === 0
+      ? '正在测量…'
+      : remain < 0
+        ? atFloor
+          ? `还差 ${overflow}px · 建议删一条`
+          : `超出 ${overflow}px · 正在压缩`
+        : `还剩 ${remain}px`
+
+  if (compact) {
+    return (
+      <div
+        style={{
+          padding: '5px 14px',
+          borderBottom: '1px solid #eee',
+          background: color.bg,
+          flexShrink: 0,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          fontSize: 11,
+          lineHeight: '18px',
+        }}
+      >
+        <span style={{ fontWeight: 600, color: color.text }}>{shortText}</span>
+        <span style={{ marginLeft: 'auto', color: '#888' }}>
+          {level > 0 ? `已压缩 · 第 ${level + 1} 档` : '第 1 档'}
+        </span>
+      </div>
+    )
+  }
 
   return (
     <div

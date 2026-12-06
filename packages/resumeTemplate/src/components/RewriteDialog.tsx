@@ -93,7 +93,8 @@ const RewriteDialog = ({ original, jobIntention, onApply, onClose }: Props) => {
     >
       <div
         style={{
-          width: 620,
+          // 手机上别顶满屏，两边各留 12px
+          width: 'min(620px, calc(100vw - 24px))',
           maxHeight: '88vh',
           overflowY: 'auto',
           background: '#fff',
