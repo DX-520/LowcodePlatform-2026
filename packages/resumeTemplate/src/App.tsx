@@ -3,8 +3,10 @@ import EditorPanel from './editor/EditorPanel'
 import PaperPreview from './components/PaperPreview'
 import MobileShell from './mobile/MobileShell'
 import AuthDialog from './components/AuthDialog'
+import GenerateDialog from './components/GenerateDialog'
 import { useAuth } from './hooks/useAuth'
 import { useResumeStore } from './data/useResumeStore'
+import { useExperienceBank } from './data/useExperienceBank'
 import { useFitEngine } from './layout/useFitEngine'
 import { usePaperScale } from './hooks/usePaperScale'
 import { useIsMobile } from './hooks/useIsMobile'
@@ -13,10 +15,11 @@ import { exportResumePdf } from './lib/exportPdf'
 import { findTemplate } from './templates/registry'
 
 /**
- * 只做三件事：
+ * 只做四件事：
  * 1. 持有数据（登录了在数据库，没登录在浏览器；点保存才落地）
- * 2. 组装三块：编辑面板 / 排版引擎 / A4 预览
- * 3. 接上登录、保存和导出
+ * 2. 持有经历库（事实层，登录后才有）
+ * 3. 组装三块：编辑面板 / 排版引擎 / A4 预览
+ * 4. 接上登录、保存、导出和「按岗位生成」
  */
 function App() {
   const auth = useAuth()
@@ -24,11 +27,15 @@ function App() {
     user: auth.user?.email ?? null,
     authReady: auth.ready,
   })
+  const bankStore = useExperienceBank(auth.user?.email ?? null, auth.ready)
   const { data, setData } = store
 
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState('')
   const [authOpen, setAuthOpen] = useState(false)
+  const [generateOpen, setGenerateOpen] = useState(false)
+  const [bankSaving, setBankSaving] = useState(false)
+  const [bankStatus, setBankStatus] = useState('')
 
   // 量尺容器：排版引擎从这里读内容高度
   const contentRef = useRef<HTMLDivElement>(null)
@@ -50,6 +57,18 @@ function App() {
       setStatus(`保存失败：${(err as Error).message}`)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleSaveBank = async () => {
+    setBankSaving(true)
+    setBankStatus('')
+    try {
+      setBankStatus(await bankStore.save())
+    } catch (err) {
+      setBankStatus(`保存失败：${(err as Error).message}`)
+    } finally {
+      setBankSaving(false)
     }
   }
 
@@ -105,7 +124,21 @@ function App() {
         />
       ) : (
         <>
-          <EditorPanel {...shared} />
+          <EditorPanel
+            {...shared}
+            versions={store.versions}
+            currentId={store.currentId}
+            onSwitchVersion={(id) => void store.switchVersion(id)}
+            onCreateVersion={store.createVersion}
+            onDeleteVersion={store.removeVersion}
+            bank={bankStore.bank}
+            onBankChange={bankStore.update}
+            onSaveBank={handleSaveBank}
+            bankSaving={bankSaving}
+            bankStatus={bankStatus}
+            onOpenGenerate={() => setGenerateOpen(true)}
+            dirty={store.dirty}
+          />
           <PaperPreview
             data={data}
             typo={engine.typo}
@@ -124,6 +157,28 @@ function App() {
           onClose={() => setAuthOpen(false)}
         />
       )}
+
+      <GenerateDialog
+        open={generateOpen}
+        resume={data}
+        bank={bankStore.bank}
+        loggedIn={!!auth.user}
+        onClose={() => setGenerateOpen(false)}
+        onApply={(next) => {
+          setData(next)
+          // 生成结果只在内存里，不立刻存的话，一切版本或刷新就没了
+          void store
+            .save(next)
+            .then((msg) => setStatus(`已生成，${msg}`))
+            .catch((err: unknown) =>
+              setStatus(`已生成，但保存失败：${(err as Error).message}`),
+            )
+        }}
+        onNeedLogin={() => {
+          setGenerateOpen(false)
+          setAuthOpen(true)
+        }}
+      />
     </div>
   )
 }

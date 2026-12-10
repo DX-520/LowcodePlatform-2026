@@ -4,9 +4,11 @@ import BasicForm from './BasicForm'
 import SkillsForm from './SkillsForm'
 import JobsForm from './JobsForm'
 import ProjectsForm from './ProjectsForm'
+import ExperienceBankView from './ExperienceBankView'
 import StatusBar from '../components/StatusBar'
 import CutPanel from '../components/CutPanel'
-import type { ResumeData } from '../data/types'
+import VersionBar from '../components/VersionBar'
+import type { ExperienceBank, ResumeData, ResumeSummary } from '../data/types'
 import type { DataSource } from '../data/useResumeStore'
 import type { FitEngine } from '../layout/useFitEngine'
 import { PANEL } from '../constants'
@@ -66,6 +68,22 @@ type Props = {
   /** 账号是空的，但浏览器里有游客草稿 */
   guestDraftWaiting: boolean
   onImportGuest: () => void
+  /** 岗位版本：一个岗位一份 */
+  versions: ResumeSummary[]
+  currentId: number | null
+  onSwitchVersion: (id: number) => void
+  onCreateVersion: (title: string, copyFromId?: number) => Promise<unknown>
+  onDeleteVersion: (id: number) => Promise<unknown>
+  /** 经历库：事实层 */
+  bank: ExperienceBank
+  onBankChange: (next: ExperienceBank) => void
+  onSaveBank: () => void
+  bankSaving: boolean
+  bankStatus: string
+  /** 按岗位生成 */
+  onOpenGenerate: () => void
+  /** 有没保存的改动 */
+  dirty: boolean
 }
 
 /**
@@ -88,6 +106,18 @@ const EditorPanel = ({
   onLogout,
   guestDraftWaiting,
   onImportGuest,
+  versions,
+  currentId,
+  onSwitchVersion,
+  onCreateVersion,
+  onDeleteVersion,
+  bank,
+  onBankChange,
+  onSaveBank,
+  bankSaving,
+  bankStatus,
+  onOpenGenerate,
+  dirty,
 }: Props) => {
   const [tab, setTab] = useState<TabKey>('basic')
   const badge = sourceBadge(source)
@@ -197,6 +227,42 @@ const EditorPanel = ({
             </button>
           )}
         </div>
+      </div>
+
+      {/* 岗位版本：一个岗位一份简历 */}
+      <VersionBar
+        versions={versions}
+        currentId={currentId}
+        onSwitch={onSwitchVersion}
+        onCreate={onCreateVersion}
+        onDelete={onDeleteVersion}
+        loggedIn={!!user}
+      />
+
+      {/* 按岗位生成：从经历库挑条目 + 改写 + 事实校验 */}
+      <div
+        style={{
+          padding: '6px 20px',
+          borderBottom: '1px solid #eee',
+          flexShrink: 0,
+        }}
+      >
+        <button
+          onClick={onOpenGenerate}
+          style={{
+            width: '100%',
+            padding: '6px 0',
+            fontSize: 12,
+            border: '1px solid #15803d',
+            borderRadius: 4,
+            background: '#f0fdf4',
+            color: '#15803d',
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+          }}
+        >
+          按岗位生成简历
+        </button>
       </div>
 
       {/* 游客提示：说清楚东西存在哪、会丢在哪 */}
@@ -321,6 +387,17 @@ const EditorPanel = ({
             jobIntention={data.jobIntention}
           />
         )}
+
+        {tab === 'bank' && (
+          <ExperienceBankView
+            bank={bank}
+            onChange={onBankChange}
+            onSave={onSaveBank}
+            saving={bankSaving}
+            status={bankStatus}
+            loggedIn={!!user}
+          />
+        )}
       </div>
 
       {/* 固定的保存区 */}
@@ -343,7 +420,7 @@ const EditorPanel = ({
               opacity: saving ? 0.6 : 1,
             }}
           >
-            {saving ? '保存中…' : user ? '保存到云端' : '保存到本机'}
+            {saving ? '保存中…' : user ? (dirty ? '保存到云端 ●' : '保存到云端') : '保存到本机'}
           </button>
           <button
             onClick={onExport}

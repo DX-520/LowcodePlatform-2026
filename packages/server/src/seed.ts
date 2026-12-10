@@ -25,8 +25,14 @@ async function main() {
   const data = validateResume(raw)
 
   console.log('3/3 写入数据库…')
-  // user_id 传 null：这份数据先放在"待认领"状态，等你注册账号后用 db:adopt 认领
-  await replaceResume(null, data)
+  // user_id 传 null：这份数据先放在"待认领"状态，等你注册账号后用 db:adopt 认领。
+  // 重复跑就重置这一份，不会越堆越多。
+  await pool.execute('DELETE FROM resumes WHERE user_id IS NULL')
+  const [ins] = await pool.execute(
+    `INSERT INTO resumes (user_id, title, is_default) VALUES (NULL, '种子版本', 1)`,
+  )
+  const resumeId = Number((ins as { insertId: number }).insertId)
+  await replaceResume(null, resumeId, data)
 
   console.log(
     `完成：技能 ${data.skills.length} 条，`

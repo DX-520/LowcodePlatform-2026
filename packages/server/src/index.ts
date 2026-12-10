@@ -2,9 +2,10 @@ import express from 'express'
 import cookieParser from 'cookie-parser'
 import type { NextFunction, Request, Response } from 'express'
 import authRouter from './routes/auth.js'
-import resumeRouter from './routes/resume.js'
+import experiencesRouter from './routes/experiences.js'
+import { resumeRouter, resumesRouter } from './routes/resume.js'
 import { DB, pool } from './db.js'
-import { BadRequestError } from './store.js'
+import { BadRequestError, NotFoundError } from './store.js'
 
 /**
  * 服务端入口：一个只管简历的 Express 应用。
@@ -28,17 +29,24 @@ app.get('/api/health', async (_req, res) => {
 })
 
 app.use('/api/auth', authRouter)
+app.use('/api/experiences', experiencesRouter)
+// 顺序无所谓：两条路径前缀不同，Express 不会互相抢
+app.use('/api/resumes', resumesRouter)
 app.use('/api/resume', resumeRouter)
 
 app.use((_req, res) => {
   res.status(404).json({ error: '没有这个接口' })
 })
 
-// 所有错误的唯一出口：参数错 400，其余 500，并且把原因回给前端
+// 所有错误的唯一出口：参数错 400、找不到 404，其余 500，并把原因回给前端
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   const message = err instanceof Error ? err.message : String(err)
   if (err instanceof BadRequestError) {
     res.status(400).json({ error: message })
+    return
+  }
+  if (err instanceof NotFoundError) {
+    res.status(404).json({ error: message })
     return
   }
   console.error('[server]', err)

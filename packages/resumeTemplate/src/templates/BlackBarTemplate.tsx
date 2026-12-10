@@ -22,6 +22,17 @@ const renderRich = (text: string): ReactNode =>
 const BlackBarTemplate = ({ data, typo }: TemplateProps) => {
   const { fontSize, lineHeight, gap } = typo
 
+  /** 用户删掉的固定行 */
+  const hidden = data.hiddenFields ?? []
+  /** 教育背景三格拼成一句；删了哪格就少哪格，不留空杠 */
+  const eduText = [
+    data.education.school,
+    data.education.major,
+    data.education.graduation,
+  ]
+    .filter(Boolean)
+    .join(' - ')
+
   /** 小节标题：保留下划线，标题文字本身再套一块黑底白字，色标直接压在下划线上 */
   const sectionTitle = {
     fontSize: Math.round(fontSize * 1.14),
@@ -57,22 +68,40 @@ const BlackBarTemplate = ({ data, typo }: TemplateProps) => {
       {/* 顶部：左边姓名，右边照片框 */}
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
         <div>
-          <h1 style={{ fontSize: fontSize * 2, fontWeight: 800, margin: 0 }}>
-            {data.name}
-          </h1>
-          <p style={{ margin: `${gap * 2}px 0 0`, color: '#555' }}>
-            求职意向：{data.jobIntention}
-          </p>
-          <p style={{ margin: `${gap}px 0 0`, color: '#555' }}>
-            电话：{data.phone}
-          </p>
-          <p style={{ margin: `${gap}px 0 0`, color: '#555' }}>
-            邮箱：{data.email}
-          </p>
-          <p style={{ margin: `${gap}px 0 0`, color: '#555' }}>
-            教育背景：{data.education.school} - {data.education.major} -{' '}
-            {data.education.graduation}
-          </p>
+          {!hidden.includes('name') && data.name && (
+            <h1 style={{ fontSize: fontSize * 2, fontWeight: 800, margin: 0 }}>
+              {data.name}
+            </h1>
+          )}
+          {!hidden.includes('jobIntention') && data.jobIntention && (
+            <p style={{ margin: `${gap * 2}px 0 0`, color: '#555' }}>
+              求职意向：{data.jobIntention}
+            </p>
+          )}
+          {!hidden.includes('phone') && data.phone && (
+            <p style={{ margin: `${gap}px 0 0`, color: '#555' }}>
+              电话：{data.phone}
+            </p>
+          )}
+          {!hidden.includes('email') && data.email && (
+            <p style={{ margin: `${gap}px 0 0`, color: '#555' }}>
+              邮箱：{data.email}
+            </p>
+          )}
+          {/* 自己加的补充行；加了没填的不印 */}
+          {(data.extras ?? []).map((extra, i) =>
+            extra.label || extra.value ? (
+              <p key={i} style={{ margin: `${gap}px 0 0`, color: '#555' }}>
+                {extra.label && `${extra.label}：`}
+                {extra.value}
+              </p>
+            ) : null,
+          )}
+          {!hidden.includes('education') && eduText && (
+            <p style={{ margin: `${gap}px 0 0`, color: '#555' }}>
+              教育背景：{eduText}
+            </p>
+          )}
         </div>
 
         {data.photo && (

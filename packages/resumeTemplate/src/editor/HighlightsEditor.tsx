@@ -54,6 +54,28 @@ const aiButtonStyle: CSSProperties = {
   cursor: 'pointer',
 }
 
+/** 「源」：这条表述来自经历库，能点回事实原文 */
+const sourceTagStyle: CSSProperties = {
+  marginLeft: 6,
+  padding: '0 4px',
+  fontSize: 10,
+  borderRadius: 3,
+  background: '#ecfdf5',
+  color: '#047857',
+  border: '1px solid #a7f3d0',
+}
+
+/** 改写被事实校验挡下来了，保留的是原文 */
+const warnTagStyle: CSSProperties = {
+  marginLeft: 6,
+  padding: '0 4px',
+  fontSize: 10,
+  borderRadius: 3,
+  background: '#fffbeb',
+  color: '#b45309',
+  border: '1px solid #fde68a',
+}
+
 type Props = {
   highlights: Highlight[]
   onChange: (next: Highlight[]) => void
@@ -102,7 +124,25 @@ const HighlightsEditor = ({ highlights, onChange, jobIntention }: Props) => {
               marginBottom: 6,
             }}
           >
-            <span style={{ fontSize: 11, color: '#aaa' }}>要点 {i + 1}</span>
+            <span style={{ fontSize: 11, color: '#aaa' }}>
+              要点 {i + 1}
+              {h.sourceBulletId !== undefined && (
+                <span
+                  style={sourceTagStyle}
+                  title={`来自经历库的要点 #${h.sourceBulletId}`}
+                >
+                  源
+                </span>
+              )}
+              {h.factPassed === false && (
+                <span
+                  style={warnTagStyle}
+                  title="这条改写没通过事实校验，系统保留了原文"
+                >
+                  未过校验
+                </span>
+              )}
+            </span>
             <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
               <button onClick={() => setAiIndex(i)} style={aiButtonStyle}>
                 AI 润色

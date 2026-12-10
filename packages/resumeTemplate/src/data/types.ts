@@ -6,6 +6,9 @@
  * - 模板想多要什么，等那个模板真做了再加字段，老模板不受影响
  *
  * 所以这里尽量"宽"——字段宁可有而不用，也不要为了某个模板量身裁剪。
+ *
+ * 2026-12-08：分出「经历库」（事实层）。简历里的 jobs/projects 可以带
+ * sourceExperienceId / sourceBulletId，指回经历库的那一条事实。
  */
 
 /** 技能行：冒号前的引子词加粗，冒号后的正文常规字重 */
@@ -25,10 +28,21 @@ export type Highlight = {
   /** "告警功能开发"、"架构设计"，渲染时自动补全角冒号并加粗 */
   label: string
   content: string
+  /** 经历库里的要点 id（只在经历库里有） */
+  id?: number
+  /** 这条表述来自经历库的哪一条事实 */
+  sourceBulletId?: number
+  /** 这条有没有经过 AI 改写、事实校验过没过 */
+  rewriteMode?: 'demo' | 'model'
+  factPassed?: boolean
 }
 
 /** 实习经历 */
 export type Job = {
+  /** 经历库里的经历 id（只在经历库里有） */
+  id?: number
+  /** 简历这一行来自经历库的哪一段 */
+  sourceExperienceId?: number
   /** "2026.06"，只用于展示，模板自己决定怎么拼 */
   start: string
   /** "2026.09" */
@@ -43,6 +57,8 @@ export type Job = {
 
 /** 项目经历 */
 export type Project = {
+  id?: number
+  sourceExperienceId?: number
   start: string
   end: string
   /** "拖拽式简历生成器" */
@@ -57,8 +73,34 @@ export type Project = {
   highlights: Highlight[]
 }
 
+/**
+ * 基本信息里自己加的补充行，例如「微信：lsq_520」「个人主页：xxx」。
+ * 固定那几行（姓名/电话/邮箱/教育背景）不在这里——它们是每份简历都有的骨架；
+ * 这里装的是"这个岗位想露出来、那个岗位不必露"的可选项。
+ */
+export type Extra = {
+  /** 冒号前那几个字 */
+  label: string
+  /** 冒号后正文 */
+  value: string
+}
+
+/**
+ * 基本信息里那几个"固定行"的名字。
+ * 删掉一个固定行 = 内容清空 + 记进 hiddenFields，纸上不再画它。
+ * 只记"删没删"，不记内容——内容清空后本来就没得记，恢复时重新填。
+ */
+export type CoreField = 'name' | 'jobIntention' | 'phone' | 'email' | 'education'
+
 /** 整份简历 */
 export type ResumeData = {
+  /** 数据库里的版本 id */
+  id?: number
+  /** 版本名，如「前端实习版」 */
+  title?: string
+  /** 投递时贴的 JD 原文 */
+  jdText?: string
+  isDefault?: boolean
   name: string
   /** "前端开发工程师" */
   jobIntention: string
@@ -66,6 +108,10 @@ export type ResumeData = {
   email: string
   /** 证件照：现在存的是 base64 数据地址（浏览器里裁好 3:4 再转），没有就不画照片框 */
   photo?: string
+  /** 自己加的补充行（微信 / GitHub / 个人主页…）；没有或空数组就不画 */
+  extras?: Extra[]
+  /** 被删掉的固定行。没这个字段 = 一行都没删 */
+  hiddenFields?: CoreField[]
   education: {
     /** "江西农业大学" */
     school: string
@@ -75,6 +121,21 @@ export type ResumeData = {
     graduation: string
   }
   skills: Skill[]
+  jobs: Job[]
+  projects: Project[]
+}
+
+/** 版本列表里的一行，不带宽重的正文 */
+export type ResumeSummary = {
+  id: number
+  title: string
+  jobIntention: string
+  isDefault: boolean
+  updatedAt: string
+}
+
+/** 经历库：只装真事，AI 只读 */
+export type ExperienceBank = {
   jobs: Job[]
   projects: Project[]
 }

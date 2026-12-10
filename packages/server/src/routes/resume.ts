@@ -1,32 +1,60 @@
 import { Router } from 'express'
 import { requireAuth } from '../auth.js'
-import { readResume, replaceResume, validateResume } from '../store.js'
+import {
+  createResume,
+  deleteResume,
+  findDefaultResumeId,
+  listResumes,
+  readResume,
+  replaceResume,
+  setDefaultResume,
+  validateResume,
+} from '../store.js'
 
 /**
- * 简历接口，每个用户一份：
- *   GET  /api/resume  读自己的
- *   PUT  /api/resume  整份覆盖自己的
+ * 简历接口。2026-12-08 起一人可以有多份（每个岗位一份）：
  *
- * 两个接口都要登录。游客模式的数据根本不会走到这里——
- * 游客的内容只放在浏览器里，这也符合"未登录不落库"的产品约定。
- * 没有 DELETE：简历是拿来用的，不是拿来删的。
+ *   GET    /api/resumes            版本列表
+ *   POST   /api/resumes            新建 / 复制一份
+ *   GET    /api/resumes/:id        读一份
+ *   PUT    /api/resumes/:id        整份覆盖
+ *   DELETE /api/resumes/:id        删除
+ *   PUT    /api/resumes/:id/default 设为默认
+ *   GET    /api/resume             兼容老前端：读默认版本
+ *
+ * 全部要登录。游客模式不落库，内容只在浏览器里。
  */
-const router = Router()
+export const resumesRouter = Router()
 
-router.get('/', requireAuth, async (_req, res) => {
-  const data = await readResume(res.locals.userId)
+resumesRouter.use(requireAuth)
+
+resumesRouter.get('/', async (_req, res) => {
+  res.json({ items: await listResumes(res.locals.userId) })
+})
+
+resumesRouter.post('/', async (req, res) => {
+  const body = (req.body ?? {}) as { title?: unknown; copyFromId?: unknown }
+  const title = typeof body.title === 'string' ? body.title : undefined
+  const copyFromId =
+    typeof body.copyFromId === 'number' ? body.copyFromId : undefined
+
+  const id = await createResume(res.locals.userId, { title, copyFromId })
+  const data = await readResume(res.locals.userId, id)
+  res.status(201).json(data)
+})
+
+resumesRouter.get('/:id', async (req, res) => {
+  const data = await readResume(res.locals.userId, Number(req.params.id))
   if (!data) {
-    // 新注册的用户还没有简历，前端据此渲染一张空白简历
-    res.status(404).json({ error: '还没有简历', code: 'NO_RESUME' })
+    res.status(404).json({ error: '没有这份简历', code: 'NO_RESUME' })
     return
   }
   res.json(data)
 })
 
-router.put('/', requireAuth, async (req, res) => {
-  // validateResume 校验不过会抛 BadRequestError，由 index.ts 的错误出口转成 400
+resumesRouter.put('/:id', async (req, res) => {
   const data = validateResume(req.body)
-  await replaceResume(res.locals.userId, data)
+  await replaceResume(res.locals.userId, Number(req.params.id), data)
   res.json({
     ok: true,
     counts: {
@@ -39,4 +67,29 @@ router.put('/', requireAuth, async (req, res) => {
   })
 })
 
-export default router
+resumesRouter.delete('/:id', async (req, res) => {
+  await deleteResume(res.locals.userId, Number(req.params.id))
+  res.json({ ok: true })
+})
+
+resumesRouter.put('/:id/default', async (req, res) => {
+  await setDefaultResume(res.locals.userId, Number(req.params.id))
+  res.json({ ok: true })
+})
+
+/** 兼容旧前端：读默认版本 */
+export const resumeRouter = Router()
+
+resumeRouter.get('/', requireAuth, async (_req, res) => {
+  const id = await findDefaultResumeId(res.locals.userId)
+  if (id === null) {
+    res.status(404).json({ error: '还没有简历', code: 'NO_RESUME' })
+    return
+  }
+  const data = await readResume(res.locals.userId, id)
+  if (!data) {
+    res.status(404).json({ error: '还没有简历', code: 'NO_RESUME' })
+    return
+  }
+  res.json(data)
+})

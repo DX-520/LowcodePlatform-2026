@@ -1,24 +1,64 @@
 import type { RowDataPacket } from 'mysql2'
 import { pool } from './db.js'
-import type { Highlight, ResumeData } from './types.js'
+import type {
+  CoreField,
+  ExperienceBank,
+  Highlight,
+  Job,
+  Project,
+  ResumeData,
+  ResumeSummary,
+} from './types.js'
+
+/** 基本信息里那几行固定字段；库里按逗号存 */
+const CORE_FIELDS = ['name', 'jobIntention', 'phone', 'email', 'education'] as const
+
+const parseHiddenFields = (raw: string | null): CoreField[] =>
+  String(raw ?? '')
+    .split(',')
+    .filter((k): k is CoreField => (CORE_FIELDS as readonly string[]).includes(k))
 
 /**
- * 存 / 取一份简历。
+ * 存 / 取。
  *
- * 归属关系只有一层：`resumes.user_id` 说明"这份简历是谁的"，
- * 技能、实习、项目都挂在 resume_id 下面。子表不再冗余存 user_id——
- * 多存一份就会多一份不一致的可能，查的时候顺着 resume_id 走就够了。
+ * 2026-12-08 起分两层：
  *
- * 存的时候是"整份覆盖"：先把旧的子表全删了，再按传进来的顺序重新插一遍。
- * 为什么不用逐条 diff 更新？因为简历的数据量很小（几十行），
- * 整份覆盖只有一条代码路径，不会出现"删了一半失败"的中间状态——
- * 这由事务保证：要么全成，要么回到存之前的样子。
+ *   事实层（经历库）  experiences / experience_bullets —— AI 只读
+ *   表述层（简历）    resumes + 子表 —— 一个岗位一份，可多份
+ *
+ * 归属关系：`resumes.user_id` / `experiences.user_id` 说明是谁的，
+ * 子表顺着父表 id 走，不再冗余存 user_id。
+ *
+ * 存的时候是"整份覆盖"：先删旧的子表，再按传进来的顺序重新插。
+ * 简历数据量小（几十行），整份覆盖只有一条代码路径，
+ * 不会出现"删了一半失败"——这由事务保证。
  */
 
-/** 每人一份简历（表上有 UNIQUE(user_id) 兜底，就算并发也插不进第二份） */
-export async function findResumeId(userId: number): Promise<number | null> {
+/* ------------------------------------------------------------------ */
+/* 简历版本                                                            */
+/* ------------------------------------------------------------------ */
+
+export async function listResumes(userId: number): Promise<ResumeSummary[]> {
   const [rows] = await pool.query<RowDataPacket[]>(
-    'SELECT id FROM resumes WHERE user_id = ?',
+    `SELECT id, title, job_intention, is_default, updated_at
+       FROM resumes WHERE user_id = ?
+      ORDER BY is_default DESC, updated_at DESC, id DESC`,
+    [userId],
+  )
+  return rows.map((r) => ({
+    id: Number(r.id),
+    title: String(r.title ?? ''),
+    jobIntention: String(r.job_intention ?? ''),
+    isDefault: Boolean(r.is_default),
+    updatedAt: String(r.updated_at ?? ''),
+  }))
+}
+
+/** 默认版本：is_default 优先，其次最近改过的 */
+export async function findDefaultResumeId(userId: number): Promise<number | null> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT id FROM resumes WHERE user_id = ?
+      ORDER BY is_default DESC, updated_at DESC, id DESC LIMIT 1`,
     [userId],
   )
   return rows.length ? Number(rows[0].id) : null
@@ -26,22 +66,22 @@ export async function findResumeId(userId: number): Promise<number | null> {
 
 type ResumeRow = RowDataPacket & {
   id: number
+  title: string
+  jd_text: string | null
+  is_default: number
   name: string
   job_intention: string
   phone: string
   email: string
   photo: string | null
+  /** 被删掉的固定行，逗号分隔 */
+  hidden_fields: string | null
   school: string
   major: string
   graduation: string
 }
 
-type SkillRow = RowDataPacket & {
-  id: number
-  label: string | null
-  content: string
-}
-
+type SkillRow = RowDataPacket & { id: number; label: string | null; content: string }
 type JobRow = RowDataPacket & {
   id: number
   start_text: string
@@ -49,8 +89,8 @@ type JobRow = RowDataPacket & {
   company: string
   role: string
   tech_stack: string | null
+  source_experience_id: number | null
 }
-
 type ProjectRow = RowDataPacket & {
   id: number
   start_text: string
@@ -60,20 +100,34 @@ type ProjectRow = RowDataPacket & {
   tech_stack: string | null
   link: string | null
   url: string | null
+  source_experience_id: number | null
 }
-
 type HighlightRow = RowDataPacket & {
+  id: number
   job_id?: number
   project_id?: number
   label: string
   content: string
+  source_bullet_id: number | null
+  rewrite_mode: string | null
+  fact_passed: number | null
 }
 
-/** 读某个用户的简历；还没建过就返回 null（前端会当成"空白简历"） */
-export async function readResume(userId: number): Promise<ResumeData | null> {
+/** 读一份简历；不传 resumeId 就读默认版本。没有就返回 null */
+export async function readResume(
+  userId: number,
+  resumeId?: number,
+): Promise<ResumeData | null> {
+  let id = resumeId
+  if (id === undefined) {
+    const found = await findDefaultResumeId(userId)
+    if (found === null) return null
+    id = found
+  }
+
   const [resumeRows] = await pool.query<ResumeRow[]>(
-    'SELECT * FROM resumes WHERE user_id = ?',
-    [userId],
+    'SELECT * FROM resumes WHERE id = ? AND user_id = ?',
+    [id, userId],
   )
   if (resumeRows.length === 0) return null
   const r = resumeRows[0]
@@ -82,35 +136,48 @@ export async function readResume(userId: number): Promise<ResumeData | null> {
     'SELECT id, label, content FROM skills WHERE resume_id = ? ORDER BY sort, id',
     [r.id],
   )
+  const [extraRows] = await pool.query<RowDataPacket[]>(
+    'SELECT label, value_text FROM resume_extras WHERE resume_id = ? ORDER BY sort, id',
+    [r.id],
+  )
   const [jobRows] = await pool.query<JobRow[]>(
-    `SELECT id, start_text, end_text, company, role, tech_stack
+    `SELECT id, start_text, end_text, company, role, tech_stack, source_experience_id
        FROM jobs WHERE resume_id = ? ORDER BY sort, id`,
     [r.id],
   )
   const [projectRows] = await pool.query<ProjectRow[]>(
-    `SELECT id, start_text, end_text, name, role, tech_stack, link, url
+    `SELECT id, start_text, end_text, name, role, tech_stack, link, url, source_experience_id
        FROM projects WHERE resume_id = ? ORDER BY sort, id`,
     [r.id],
   )
   const [jobHlRows] = await pool.query<HighlightRow[]>(
-    `SELECT h.job_id, h.label, h.content
+    `SELECT h.id, h.job_id, h.label, h.content, h.source_bullet_id, h.rewrite_mode, h.fact_passed
        FROM job_highlights h JOIN jobs j ON j.id = h.job_id
       WHERE j.resume_id = ? ORDER BY h.job_id, h.sort, h.id`,
     [r.id],
   )
   const [projectHlRows] = await pool.query<HighlightRow[]>(
-    `SELECT h.project_id, h.label, h.content
+    `SELECT h.id, h.project_id, h.label, h.content, h.source_bullet_id, h.rewrite_mode, h.fact_passed
        FROM project_highlights h JOIN projects p ON p.id = h.project_id
       WHERE p.resume_id = ? ORDER BY h.project_id, h.sort, h.id`,
     [r.id],
   )
+
+  const toHighlight = (row: HighlightRow): Highlight => ({
+    label: row.label,
+    content: row.content,
+    ...(row.id ? { id: Number(row.id) } : {}),
+    ...(row.source_bullet_id ? { sourceBulletId: Number(row.source_bullet_id) } : {}),
+    ...(row.rewrite_mode ? { rewriteMode: row.rewrite_mode as 'demo' | 'model' } : {}),
+    ...(row.fact_passed === null ? {} : { factPassed: Boolean(row.fact_passed) }),
+  })
 
   const group = (rows: HighlightRow[], key: 'job_id' | 'project_id') => {
     const map = new Map<number, Highlight[]>()
     for (const row of rows) {
       const k = Number(row[key])
       const list = map.get(k) ?? []
-      list.push({ label: row.label, content: row.content })
+      list.push(toHighlight(row))
       map.set(k, list)
     }
     return map
@@ -119,11 +186,22 @@ export async function readResume(userId: number): Promise<ResumeData | null> {
   const projectHl = group(projectHlRows, 'project_id')
 
   return {
+    id: Number(r.id),
+    title: r.title,
+    ...(r.jd_text ? { jdText: r.jd_text } : {}),
+    isDefault: Boolean(r.is_default),
     name: r.name,
     jobIntention: r.job_intention,
     phone: r.phone,
     email: r.email,
     ...(r.photo ? { photo: r.photo } : {}),
+    ...(parseHiddenFields(r.hidden_fields).length > 0
+      ? { hiddenFields: parseHiddenFields(r.hidden_fields) }
+      : {}),
+    extras: extraRows.map((e) => ({
+      label: String(e.label ?? ''),
+      value: String(e.value_text ?? ''),
+    })),
     education: {
       school: r.school,
       major: r.major,
@@ -134,6 +212,10 @@ export async function readResume(userId: number): Promise<ResumeData | null> {
       content: s.content,
     })),
     jobs: jobRows.map((j) => ({
+      id: Number(j.id),
+      ...(j.source_experience_id
+        ? { sourceExperienceId: Number(j.source_experience_id) }
+        : {}),
       start: j.start_text,
       end: j.end_text,
       company: j.company,
@@ -142,6 +224,10 @@ export async function readResume(userId: number): Promise<ResumeData | null> {
       highlights: jobHl.get(j.id) ?? [],
     })),
     projects: projectRows.map((p) => ({
+      id: Number(p.id),
+      ...(p.source_experience_id
+        ? { sourceExperienceId: Number(p.source_experience_id) }
+        : {}),
       start: p.start_text,
       end: p.end_text,
       name: p.name,
@@ -154,61 +240,130 @@ export async function readResume(userId: number): Promise<ResumeData | null> {
   }
 }
 
-/** 整份覆盖某个用户的简历；传进来的数据必须已经过 validateResume */
+/**
+ * 新建一个岗位版本。copyFromId 有值时把那边的正文整份复制过来。
+ * 第一个版本自动设成默认。
+ */
+export async function createResume(
+  userId: number,
+  options: { title?: string; copyFromId?: number } = {},
+): Promise<number> {
+  // 新建的这份就是"当前在改的"，设成默认；老的默认让位。
+  // 不这么做的话，刷新页面会跳回最老的那份，用户会以为刚建的生丢了。
+  await pool.execute('UPDATE resumes SET is_default = 0 WHERE user_id = ?', [userId])
+
+  const [ins] = await pool.execute(
+    `INSERT INTO resumes (user_id, title, is_default) VALUES (?, ?, 1)`,
+    [userId, options.title ?? '新版本'],
+  )
+  const newId = Number((ins as { insertId: number }).insertId)
+
+  if (options.copyFromId !== undefined) {
+    const source = await readResume(userId, options.copyFromId)
+    if (source) {
+      await replaceResume(userId, newId, {
+        ...source,
+        id: newId,
+        title: options.title ?? source.title,
+        isDefault: true,
+      })
+    }
+  }
+
+  return newId
+}
+
+export async function deleteResume(userId: number, resumeId: number): Promise<void> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT id, is_default FROM resumes WHERE id = ? AND user_id = ?',
+    [resumeId, userId],
+  )
+  if (rows.length === 0) throw new NotFoundError('没有这份简历')
+
+  await pool.execute('DELETE FROM resumes WHERE id = ? AND user_id = ?', [
+    resumeId,
+    userId,
+  ])
+
+  // 删掉的正好是默认版本，就再挑一份顶上
+  if (Boolean(rows[0].is_default)) {
+    const next = await findDefaultResumeId(userId)
+    if (next !== null) await setDefaultResume(userId, next)
+  }
+}
+
+export async function setDefaultResume(userId: number, resumeId: number): Promise<void> {
+  const conn = await pool.getConnection()
+  try {
+    await conn.beginTransaction()
+    await conn.execute('UPDATE resumes SET is_default = 0 WHERE user_id = ?', [userId])
+    const [res] = await conn.execute(
+      'UPDATE resumes SET is_default = 1 WHERE id = ? AND user_id = ?',
+      [resumeId, userId],
+    )
+    if ((res as { affectedRows: number }).affectedRows === 0) {
+      throw new NotFoundError('没有这份简历')
+    }
+    await conn.commit()
+  } catch (err) {
+    await conn.rollback()
+    throw err
+  } finally {
+    conn.release()
+  }
+}
+
+/**
+ * 整份覆盖某个版本；传进来的数据必须已经过 validateResume。
+ *
+ * userId 传 null 是给种子数据用的（"待认领"的简历），这时候只校验版本存在。
+ */
 export async function replaceResume(
   userId: number | null,
+  resumeId: number,
   data: ResumeData,
 ): Promise<void> {
   const conn = await pool.getConnection()
   try {
     await conn.beginTransaction()
 
-    // 1. 找到这个人的简历行，没有就新建一行——归属信息只在这里写一次
     const [rows] = await conn.query<RowDataPacket[]>(
-      'SELECT id FROM resumes WHERE user_id <=> ?',
-      [userId],
+      userId === null
+        ? 'SELECT id, title, jd_text, is_default, hidden_fields FROM resumes WHERE id = ?'
+        : 'SELECT id, title, jd_text, is_default, hidden_fields FROM resumes WHERE id = ? AND user_id = ?',
+      userId === null ? [resumeId] : [resumeId, userId],
     )
-    let resumeId: number
-    if (rows.length > 0) {
-      resumeId = Number(rows[0].id)
-      await conn.execute(
-        `UPDATE resumes SET
-           name = ?, job_intention = ?, phone = ?, email = ?, photo = ?,
-           school = ?, major = ?, graduation = ?
-         WHERE id = ?`,
-        [
-          data.name,
-          data.jobIntention,
-          data.phone,
-          data.email,
-          data.photo ?? null,
-          data.education.school,
-          data.education.major,
-          data.education.graduation,
-          resumeId,
-        ],
-      )
-    } else {
-      const [ins] = await conn.execute(
-        `INSERT INTO resumes
-           (user_id, name, job_intention, phone, email, photo, school, major, graduation)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          userId,
-          data.name,
-          data.jobIntention,
-          data.phone,
-          data.email,
-          data.photo ?? null,
-          data.education.school,
-          data.education.major,
-          data.education.graduation,
-        ],
-      )
-      resumeId = (ins as { insertId: number }).insertId
-    }
+    if (rows.length === 0) throw new NotFoundError('没有这份简历')
+    const current = rows[0]
 
-    // 2. 清掉旧的子表（要点先删，再删父表）
+    await conn.execute(
+      `UPDATE resumes SET
+         title = ?, jd_text = ?, is_default = ?,
+         name = ?, job_intention = ?, phone = ?, email = ?, photo = ?,
+         hidden_fields = ?,
+         school = ?, major = ?, graduation = ?
+       WHERE id = ?`,
+      [
+        data.title !== undefined ? data.title : String(current.title ?? ''),
+        data.jdText !== undefined ? data.jdText : (current.jd_text as string | null),
+        data.isDefault !== undefined ? (data.isDefault ? 1 : 0) : Number(current.is_default),
+        data.name,
+        data.jobIntention,
+        data.phone,
+        data.email,
+        data.photo ?? null,
+        // 不传就原样保留：老前端不认识这个字段，整份覆盖会把删除记录抹掉
+        data.hiddenFields !== undefined
+          ? data.hiddenFields.join(',')
+          : String(current.hidden_fields ?? ''),
+        data.education.school,
+        data.education.major,
+        data.education.graduation,
+        resumeId,
+      ],
+    )
+
+    // 清掉旧的子表（要点先删，再删父表）
     await conn.execute(
       `DELETE h FROM project_highlights h
          JOIN projects p ON p.id = h.project_id
@@ -225,7 +380,12 @@ export async function replaceResume(
     await conn.execute('DELETE FROM jobs WHERE resume_id = ?', [resumeId])
     await conn.execute('DELETE FROM skills WHERE resume_id = ?', [resumeId])
 
-    // 3. 技能
+    // extras 是唯一"不传就保留"的子表：整份覆盖是别的字段的语义，
+    // 但老版本前端不认识 extras，它 PUT 上来会把用户自己加的行抹掉。
+    if (data.extras !== undefined) {
+      await conn.execute('DELETE FROM resume_extras WHERE resume_id = ?', [resumeId])
+    }
+
     for (const [i, skill] of data.skills.entries()) {
       await conn.execute(
         'INSERT INTO skills (resume_id, label, content, sort) VALUES (?, ?, ?, ?)',
@@ -233,12 +393,19 @@ export async function replaceResume(
       )
     }
 
-    // 4. 实习 + 要点（要点要用刚插出来的 job.id）
+    for (const [i, extra] of (data.extras ?? []).entries()) {
+      await conn.execute(
+        'INSERT INTO resume_extras (resume_id, label, value_text, sort) VALUES (?, ?, ?, ?)',
+        [resumeId, extra.label, extra.value, i],
+      )
+    }
+
     for (const [i, job] of data.jobs.entries()) {
       const [result] = await conn.execute(
         `INSERT INTO jobs
-           (resume_id, start_text, end_text, company, role, tech_stack, sort)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           (resume_id, start_text, end_text, company, role, tech_stack,
+            source_experience_id, sort)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           resumeId,
           job.start,
@@ -246,24 +413,35 @@ export async function replaceResume(
           job.company,
           job.role,
           job.techStack ?? null,
+          job.sourceExperienceId ?? null,
           i,
         ],
       )
       const jobId = (result as { insertId: number }).insertId
       for (const [k, h] of job.highlights.entries()) {
         await conn.execute(
-          'INSERT INTO job_highlights (job_id, label, content, sort) VALUES (?, ?, ?, ?)',
-          [jobId, h.label, h.content, k],
+          `INSERT INTO job_highlights
+             (job_id, label, content, source_bullet_id, rewrite_mode, fact_passed, sort)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            jobId,
+            h.label,
+            h.content,
+            h.sourceBulletId ?? null,
+            h.rewriteMode ?? null,
+            h.factPassed === undefined ? null : h.factPassed ? 1 : 0,
+            k,
+          ],
         )
       }
     }
 
-    // 5. 项目 + 要点
     for (const [i, project] of data.projects.entries()) {
       const [result] = await conn.execute(
         `INSERT INTO projects
-           (resume_id, start_text, end_text, name, role, tech_stack, link, url, sort)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (resume_id, start_text, end_text, name, role, tech_stack, link, url,
+            source_experience_id, sort)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           resumeId,
           project.start,
@@ -273,14 +451,25 @@ export async function replaceResume(
           project.techStack ?? null,
           project.link ?? null,
           project.url ?? null,
+          project.sourceExperienceId ?? null,
           i,
         ],
       )
       const projectId = (result as { insertId: number }).insertId
       for (const [k, h] of project.highlights.entries()) {
         await conn.execute(
-          'INSERT INTO project_highlights (project_id, label, content, sort) VALUES (?, ?, ?, ?)',
-          [projectId, h.label, h.content, k],
+          `INSERT INTO project_highlights
+             (project_id, label, content, source_bullet_id, rewrite_mode, fact_passed, sort)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            projectId,
+            h.label,
+            h.content,
+            h.sourceBulletId ?? null,
+            h.rewriteMode ?? null,
+            h.factPassed === undefined ? null : h.factPassed ? 1 : 0,
+            k,
+          ],
         )
       }
     }
@@ -294,87 +483,323 @@ export async function replaceResume(
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* 经历库（事实层）                                                     */
+/* ------------------------------------------------------------------ */
+
+export async function readExperiences(userId: number): Promise<ExperienceBank> {
+  const [expRows] = await pool.query<RowDataPacket[]>(
+    `SELECT id, kind, org, role, start_text, end_text, tech_stack, link, url
+       FROM experiences WHERE user_id = ? ORDER BY kind, sort, id`,
+    [userId],
+  )
+  const [bulletRows] = await pool.query<RowDataPacket[]>(
+    `SELECT b.id, b.experience_id, b.label, b.content
+       FROM experience_bullets b
+       JOIN experiences e ON e.id = b.experience_id
+      WHERE e.user_id = ? ORDER BY b.experience_id, b.sort, b.id`,
+    [userId],
+  )
+
+  const byExp = new Map<number, Highlight[]>()
+  for (const b of bulletRows) {
+    const k = Number(b.experience_id)
+    const list = byExp.get(k) ?? []
+    list.push({ id: Number(b.id), label: b.label, content: b.content })
+    byExp.set(k, list)
+  }
+
+  const jobs: Job[] = []
+  const projects: Project[] = []
+  for (const e of expRows) {
+    const highlights = byExp.get(Number(e.id)) ?? []
+    if (e.kind === 'project') {
+      projects.push({
+        id: Number(e.id),
+        start: e.start_text,
+        end: e.end_text,
+        name: e.org,
+        role: e.role,
+        ...(e.tech_stack ? { techStack: e.tech_stack } : {}),
+        ...(e.link ? { link: e.link } : {}),
+        ...(e.url ? { url: e.url } : {}),
+        highlights,
+      })
+    } else {
+      jobs.push({
+        id: Number(e.id),
+        start: e.start_text,
+        end: e.end_text,
+        company: e.org,
+        role: e.role,
+        ...(e.tech_stack ? { techStack: e.tech_stack } : {}),
+        highlights,
+      })
+    }
+  }
+  return { jobs, projects }
+}
+
 /**
- * 校验并规整前端传来的数据。
+ * 整库覆盖，但**尽量保 id**：
+ * 带 id 且属于自己的行原地更新，没有 id 的插入，列表里消失的删除。
  *
- * 只做"能不能安全写进库"这一层检查：字段类型对不对、必填有没有。
- * 不做业务校验（比如手机号格式），那是前端表单的事——
- * 服务端如果把业务规则也实现一遍，两边规则不一致时很难排查。
+ * 为什么不一删了之？因为简历里的 source_bullet_id 指着这些 id，
+ * 每次保存经历库都重发一遍新 id，历史简历的"来源"就全断了。
  */
+export async function replaceExperiences(
+  userId: number,
+  bank: ExperienceBank,
+): Promise<void> {
+  const conn = await pool.getConnection()
+  try {
+    await conn.beginTransaction()
+
+    // 现有的经历 / 要点，用来判断"这个 id 是不是我的"
+    const [existingExp] = await conn.query<RowDataPacket[]>(
+      'SELECT id FROM experiences WHERE user_id = ?',
+      [userId],
+    )
+    const ownedExp = new Set(existingExp.map((r) => Number(r.id)))
+
+    const [existingBullets] = await conn.query<RowDataPacket[]>(
+      `SELECT b.id FROM experience_bullets b
+         JOIN experiences e ON e.id = b.experience_id
+        WHERE e.user_id = ?`,
+      [userId],
+    )
+    const ownedBullets = new Set(existingBullets.map((r) => Number(r.id)))
+
+    const keepExp = new Set<number>()
+
+    const writeEntry = async (
+      kind: 'job' | 'project',
+      item: Job | Project,
+      sort: number,
+    ): Promise<number> => {
+      const org = kind === 'job' ? (item as Job).company : (item as Project).name
+      const link = kind === 'project' ? ((item as Project).link ?? null) : null
+      const url = kind === 'project' ? ((item as Project).url ?? null) : null
+      const values = [
+        org,
+        item.role,
+        item.start,
+        item.end,
+        item.techStack ?? null,
+        link,
+        url,
+        sort,
+      ]
+
+      if (item.id !== undefined && ownedExp.has(item.id)) {
+        await conn.execute(
+          `UPDATE experiences SET
+             org = ?, role = ?, start_text = ?, end_text = ?,
+             tech_stack = ?, link = ?, url = ?, sort = ?
+           WHERE id = ? AND user_id = ?`,
+          [...values, item.id, userId],
+        )
+        return item.id
+      }
+
+      const [ins] = await conn.execute(
+        `INSERT INTO experiences
+           (user_id, kind, org, role, start_text, end_text,
+            tech_stack, link, url, sort)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [userId, kind, ...values],
+      )
+      return Number((ins as { insertId: number }).insertId)
+    }
+
+    const writeBullets = async (experienceId: number, highlights: Highlight[]) => {
+      const keepBullet = new Set<number>()
+      for (const [i, h] of highlights.entries()) {
+        if (h.id !== undefined && ownedBullets.has(h.id)) {
+          await conn.execute(
+            `UPDATE experience_bullets SET label = ?, content = ?, sort = ?
+              WHERE id = ? AND experience_id = ?`,
+            [h.label, h.content, i, h.id, experienceId],
+          )
+          keepBullet.add(h.id)
+        } else {
+          const [ins] = await conn.execute(
+            'INSERT INTO experience_bullets (experience_id, label, content, sort) VALUES (?, ?, ?, ?)',
+            [experienceId, h.label, h.content, i],
+          )
+          keepBullet.add(Number((ins as { insertId: number }).insertId))
+        }
+      }
+      // 删掉这次没带上的旧要点
+      const ids = [...keepBullet]
+      if (ids.length === 0) {
+        await conn.execute('DELETE FROM experience_bullets WHERE experience_id = ?', [
+          experienceId,
+        ])
+      } else {
+        await conn.execute(
+          `DELETE FROM experience_bullets
+            WHERE experience_id = ? AND id NOT IN (${ids.map(() => '?').join(',')})`,
+          [experienceId, ...ids],
+        )
+      }
+    }
+
+    for (const [i, job] of bank.jobs.entries()) {
+      const id = await writeEntry('job', job, i)
+      keepExp.add(id)
+      await writeBullets(id, job.highlights)
+    }
+    for (const [i, project] of bank.projects.entries()) {
+      const id = await writeEntry('project', project, i)
+      keepExp.add(id)
+      await writeBullets(id, project.highlights)
+    }
+
+    // 经历库里已经没有的，整段删掉（要点靠外键级联）
+    const keep = [...keepExp]
+    if (keep.length === 0) {
+      await conn.execute('DELETE FROM experiences WHERE user_id = ?', [userId])
+    } else {
+      await conn.execute(
+        `DELETE FROM experiences
+          WHERE user_id = ? AND id NOT IN (${keep.map(() => '?').join(',')})`,
+        [userId, ...keep],
+      )
+    }
+
+    await conn.commit()
+  } catch (err) {
+    await conn.rollback()
+    throw err
+  } finally {
+    conn.release()
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 校验                                                                */
+/* ------------------------------------------------------------------ */
+
+/** 校验失败时抛的都是这一种，路由统一转成 400 */
+export class BadRequestError extends Error {}
+/** 找不到目标时抛这一种，路由统一转成 404 */
+export class NotFoundError extends Error {}
+
 export function validateResume(input: unknown): ResumeData {
   const o = requireObject(input, '简历')
-
   const education = requireObject(o.education, 'education')
 
-  const skills = requireArray(o.skills, 'skills').map((s, i) => {
-    const item = requireObject(s, `skills[${i}]`)
-    return {
-      ...(item.label ? { label: requireString(item.label, `skills[${i}].label`) } : {}),
-      content: requireString(item.content, `skills[${i}].content`),
-    }
-  })
-
-  const jobs = requireArray(o.jobs, 'jobs').map((j, i) => {
-    const item = requireObject(j, `jobs[${i}]`)
-    return {
-      start: requireString(item.start, `jobs[${i}].start`),
-      end: requireString(item.end, `jobs[${i}].end`),
-      company: requireString(item.company, `jobs[${i}].company`),
-      role: requireString(item.role, `jobs[${i}].role`),
-      ...(item.techStack
-        ? { techStack: requireString(item.techStack, `jobs[${i}].techStack`) }
-        : {}),
-      highlights: requireArray(item.highlights, `jobs[${i}].highlights`).map((h, k) => {
-        const hl = requireObject(h, `jobs[${i}].highlights[${k}]`)
-        return {
-          label: requireString(hl.label, `jobs[${i}].highlights[${k}].label`),
-          content: requireString(hl.content, `jobs[${i}].highlights[${k}].content`),
-        }
-      }),
-    }
-  })
-
-  const projects = requireArray(o.projects, 'projects').map((p, i) => {
-    const item = requireObject(p, `projects[${i}]`)
-    return {
-      start: requireString(item.start, `projects[${i}].start`),
-      end: requireString(item.end, `projects[${i}].end`),
-      name: requireString(item.name, `projects[${i}].name`),
-      role: requireString(item.role, `projects[${i}].role`),
-      ...(item.techStack
-        ? { techStack: requireString(item.techStack, `projects[${i}].techStack`) }
-        : {}),
-      ...(item.link ? { link: requireString(item.link, `projects[${i}].link`) } : {}),
-      ...(item.url ? { url: requireString(item.url, `projects[${i}].url`) } : {}),
-      highlights: requireArray(item.highlights, `projects[${i}].highlights`).map((h, k) => {
-        const hl = requireObject(h, `projects[${i}].highlights[${k}]`)
-        return {
-          label: requireString(hl.label, `projects[${i}].highlights[${k}].label`),
-          content: requireString(hl.content, `projects[${i}].highlights[${k}].content`),
-        }
-      }),
-    }
-  })
-
   return {
+    ...(o.id === undefined ? {} : { id: requireNumber(o.id, 'id') }),
+    ...(o.title === undefined ? {} : { title: requireString(o.title, 'title') }),
+    ...(o.jdText === undefined ? {} : { jdText: requireString(o.jdText, 'jdText') }),
+    ...(o.isDefault === undefined ? {} : { isDefault: Boolean(o.isDefault) }),
     name: requireString(o.name, 'name'),
     jobIntention: requireString(o.jobIntention, 'jobIntention'),
     phone: requireString(o.phone, 'phone'),
     email: requireString(o.email, 'email'),
     ...(o.photo ? { photo: requireString(o.photo, 'photo') } : {}),
+    // 不带 hiddenFields 就原样保留（理由同 extras）
+    ...(o.hiddenFields === undefined
+      ? {}
+      : {
+          hiddenFields: requireArray(o.hiddenFields, 'hiddenFields')
+            .map((k, i) => requireString(k, `hiddenFields[${i}]`))
+            .filter((k): k is CoreField =>
+              (CORE_FIELDS as readonly string[]).includes(k),
+            ),
+        }),
+    // 不带 extras 就原样保留（见 replaceResume 里的说明）
+    ...(o.extras === undefined
+      ? {}
+      : {
+          extras: requireArray(o.extras, 'extras').map((e, i) => {
+            const item = requireObject(e, `extras[${i}]`)
+            return {
+              label: item.label === undefined ? '' : requireString(item.label, `extras[${i}].label`),
+              value: item.value === undefined ? '' : requireString(item.value, `extras[${i}].value`),
+            }
+          }),
+        }),
     education: {
       school: requireString(education.school, 'education.school'),
       major: requireString(education.major, 'education.major'),
       graduation: requireString(education.graduation, 'education.graduation'),
     },
-    skills,
-    jobs,
-    projects,
+    skills: requireArray(o.skills, 'skills').map((s, i) => {
+      const item = requireObject(s, `skills[${i}]`)
+      return {
+        ...(item.label ? { label: requireString(item.label, `skills[${i}].label`) } : {}),
+        content: requireString(item.content, `skills[${i}].content`),
+      }
+    }),
+    jobs: requireArray(o.jobs, 'jobs').map((j, i) =>
+      validateJobLike(j, `jobs[${i}]`, 'company'),
+    ) as Job[],
+    projects: requireArray(o.projects, 'projects').map((p, i) =>
+      validateJobLike(p, `projects[${i}]`, 'name'),
+    ) as Project[],
   }
 }
 
-/** 校验失败时抛的都是这一种，路由统一转成 400 */
-export class BadRequestError extends Error {}
+export function validateBank(input: unknown): ExperienceBank {
+  const o = requireObject(input, '经历库')
+  return {
+    jobs: requireArray(o.jobs, 'jobs').map((j, i) =>
+      validateJobLike(j, `jobs[${i}]`, 'company'),
+    ) as Job[],
+    projects: requireArray(o.projects, 'projects').map((p, i) =>
+      validateJobLike(p, `projects[${i}]`, 'name'),
+    ) as Project[],
+  }
+}
+
+function validateJobLike(v: unknown, path: string, nameKey: 'company' | 'name') {
+  const item = requireObject(v, path)
+  return {
+    ...(item.id === undefined ? {} : { id: requireNumber(item.id, `${path}.id`) }),
+    ...(item.sourceExperienceId === undefined
+      ? {}
+      : { sourceExperienceId: requireNumber(item.sourceExperienceId, `${path}.sourceExperienceId`) }),
+    start: requireString(item.start, `${path}.start`),
+    end: requireString(item.end, `${path}.end`),
+    [nameKey]: requireString(item[nameKey], `${path}.${nameKey}`),
+    role: requireString(item.role, `${path}.role`),
+    ...(item.techStack
+      ? { techStack: requireString(item.techStack, `${path}.techStack`) }
+      : {}),
+    ...(item.link ? { link: requireString(item.link, `${path}.link`) } : {}),
+    ...(item.url ? { url: requireString(item.url, `${path}.url`) } : {}),
+    highlights: requireArray(item.highlights, `${path}.highlights`).map((h, k) => {
+      const hl = requireObject(h, `${path}.highlights[${k}]`)
+      return {
+        ...(hl.id === undefined
+          ? {}
+          : { id: requireNumber(hl.id, `${path}.highlights[${k}].id`) }),
+        ...(hl.sourceBulletId === undefined
+          ? {}
+          : {
+              sourceBulletId: requireNumber(
+                hl.sourceBulletId,
+                `${path}.highlights[${k}].sourceBulletId`,
+              ),
+            }),
+        ...(hl.rewriteMode === undefined
+          ? {}
+          : {
+              rewriteMode: requireString(
+                hl.rewriteMode,
+                `${path}.highlights[${k}].rewriteMode`,
+              ) as 'demo' | 'model',
+            }),
+        ...(hl.factPassed === undefined ? {} : { factPassed: Boolean(hl.factPassed) }),
+        label: requireString(hl.label, `${path}.highlights[${k}].label`),
+        content: requireString(hl.content, `${path}.highlights[${k}].content`),
+      }
+    }),
+  }
+}
 
 function requireObject(v: unknown, name: string): Record<string, unknown> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
@@ -390,5 +815,12 @@ function requireArray(v: unknown, name: string): unknown[] {
 
 function requireString(v: unknown, name: string): string {
   if (typeof v !== 'string') throw new BadRequestError(`${name} 必须是字符串`)
+  return v
+}
+
+function requireNumber(v: unknown, name: string): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) {
+    throw new BadRequestError(`${name} 必须是数字`)
+  }
   return v
 }

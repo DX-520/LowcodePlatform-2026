@@ -36,6 +36,9 @@ const NUMBER = /\d+(?:\.\d+)?/g
 const latinWords = (text: string) =>
   (text.match(LATIN_WORD) ?? []).map((w) => w.toLowerCase())
 
+/** 给生成模块用：从一段文字里抽英文/技术词 */
+export const latinWordsOf = latinWords
+
 /** Vue3 和 Vue 算同一个词；React 和 React18 也是 */
 const normalize = (w: string) => w.replace(/\d+$/, '')
 
@@ -61,8 +64,25 @@ export const collectKeywords = (data: ResumeData): string[] => {
   return Array.from(new Set(latinWords(source)))
 }
 
-const scoreOne = (c: CutCandidate, keywords: string[]) => {
-  const words = latinWords(c.text)
+export type TextScore = {
+  score: number
+  reason: string
+  /** 命中了几个岗位关键词 */
+  hits: number
+}
+
+/**
+ * 给一段文字打分。原来的「舍」只用在当前简历上；
+ * 2026-12-08 生成简历时也拿它给经历库的条目排序，所以抽成公共函数。
+ *
+ * recency：越近的经历越值钱，最近一段传 1，往前每段乘 0.8。
+ */
+export const scoreText = (
+  text: string,
+  keywords: string[],
+  recency: number,
+): TextScore => {
+  const words = latinWords(text)
   const keywordSet = new Set(keywords.map(normalize))
   const hits = new Set<string>()
   for (const word of words) {
@@ -74,17 +94,14 @@ const scoreOne = (c: CutCandidate, keywords: string[]) => {
       }
     }
   }
-  const numbers = c.text.match(NUMBER) ?? []
+  const numbers = text.match(NUMBER) ?? []
 
   // 相关度：与岗位关键词重合的数量，3 个以上算满分
   const relevance = Math.min(1, hits.size / 3)
 
   // 信息密度：每 20 个字里有多少个数字或技术词
-  const chars = Math.max(1, c.text.length)
+  const chars = Math.max(1, text.length)
   const density = Math.min(1, (numbers.length + words.length) / (chars / 20))
-
-  // 新鲜度：最近的一段 1.0，每往前一段打八折
-  const recency = Math.pow(0.8, c.entryIndex)
 
   const score = 0.5 * relevance + 0.3 * density + 0.2 * recency
 
@@ -100,8 +117,11 @@ const scoreOne = (c: CutCandidate, keywords: string[]) => {
             ? '属于较早的一段经历'
             : '信息密度偏低'
 
-  return { score, reason }
+  return { score, reason, hits: hits.size }
 }
+
+const scoreOne = (c: CutCandidate, keywords: string[]) =>
+  scoreText(c.text, keywords, Math.pow(0.8, c.entryIndex))
 
 /**
  * 贪心挑选：分数低的先删，累计省下的像素够补上缺口就停。
