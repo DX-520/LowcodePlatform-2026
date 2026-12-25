@@ -23,8 +23,10 @@ const TECH_TERMS = [
   'WebSocket', 'dnd-kit', 'pnpm', 'npm', 'RESTful API', 'AI',
 ]
 
+/** 日期单独抽，先从正文里遮掉再跑其它规则——否则 2026.06 会被数字规则当小数 */
+const DATE_RE = /\b\d{4}[.\-/年]\d{1,2}(?:[.\-/月]\d{1,2})?日?/g
+
 const RULES: Array<{ kind: FactKind; re: RegExp }> = [
-  { kind: '日期', re: /\b\d{4}[.\-/年]\d{1,2}(?:[.\-/月]\d{1,2})?日?/g },
   { kind: '数量', re: /\d+(?:\.\d+)?\s*(?:人|个|天|周|月|年|倍|万|亿|次|项|条)/g },
   { kind: '数字', re: /\b\d+(?:\.\d+)?\s*[%％]?/g },
   {
@@ -35,8 +37,20 @@ const RULES: Array<{ kind: FactKind; re: RegExp }> = [
 
 function normalize(kind: FactKind, raw: string): string {
   let s = raw.trim()
+  if (kind === '数字' || kind === '数量') {
+    // "3 人" 和 "3人"、"30 %" 和 "30%" 是同一个事实
+    s = s.replace(/\s+/g, '')
+  }
   if (kind === '日期') {
-    s = s.replace(/[年月]/g, '.').replace(/日/g, '').replace(/\.0+(\d)/g, '.$1')
+    // 2026.06 / 2026-6 / 2026年6月 / 2026/06/15 都归一成同一种写法；
+    // 原来只把年月换成点，2026年6月会留下结尾的点、2026-06 又不转换，
+    // 同一天换种写法就被误判成"新增日期"
+    s = s
+      .replace(/\s+/g, '')
+      .split(/[年月日.\-/]/)
+      .filter(Boolean)
+      .map((part) => String(Number(part)))
+      .join('.')
   }
   if (kind === '技术名词') return s.toLowerCase()
   return s
@@ -49,12 +63,21 @@ export function extractFacts(text: string): Map<FactKind, Set<string>> {
     result.get(kind)!.add(normalize(kind, value))
   }
 
+  // 日期先抽并遮住，避免同一串日期再被数字/数量规则拆成几段
+  const dates = text.match(DATE_RE) ?? []
+  for (const d of dates) add('日期', d)
+  const maskedText = text.replace(DATE_RE, ' ')
+
   for (const { kind, re } of RULES) {
-    for (const m of text.matchAll(re)) add(kind, m[0])
+    const fresh = new RegExp(re.source, re.flags)
+    for (const m of maskedText.matchAll(fresh)) add(kind, m[0])
   }
 
   for (const term of TECH_TERMS) {
-    const re = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    // 前后不能紧挨着英文字母/数字：AI 不该匹配到 email 里的 "ai"，
+    // Vue 也不该匹配到 Vue3 里的前缀（Vue3 自己是一条）
+    const re = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'gi')
     for (const m of text.matchAll(re)) add('技术名词', m[0])
   }
 

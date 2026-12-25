@@ -63,6 +63,9 @@ export type CoreField =
   | 'email'
   | 'education'
 
+/** 可按需加 / 减的三个模块；基本信息不在此列，永远在 */
+export type ResumeSection = 'skills' | 'jobs' | 'projects'
+
 export type ResumeData = {
   /** 数据库里的版本 id；前端新建时没有 */
   id?: number
@@ -80,6 +83,12 @@ export type ResumeData = {
   extras?: Extra[]
   /** 被删掉的固定行；不带这个字段同样表示"这次不动它" */
   hiddenFields?: CoreField[]
+  /**
+   * 启用的可选模块（专业技能 / 实习经历 / 项目经历）。
+   * 没有这个字段 = 老数据（库里为 NULL），前端按"有内容就算启用"推断；
+   * 带空数组 = 用户把三个模块都移除了。移除只改这张表，不动下面的内容数组。
+   */
+  sections?: ResumeSection[]
   education: {
     school: string
     major: string

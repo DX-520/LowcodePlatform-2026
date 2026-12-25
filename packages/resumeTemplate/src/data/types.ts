@@ -92,6 +92,13 @@ export type Extra = {
  */
 export type CoreField = 'name' | 'jobIntention' | 'phone' | 'email' | 'education'
 
+/**
+ * 可按需加/减的三个模块。
+ * 基本信息不是模块（姓名、联系方式这些是简历的骨架，永远在）；
+ * 实习经历、项目经历不是每个人都有，所以按模块开关来。
+ */
+export type ResumeSection = 'skills' | 'jobs' | 'projects'
+
 /** 整份简历 */
 export type ResumeData = {
   /** 数据库里的版本 id */
@@ -112,6 +119,13 @@ export type ResumeData = {
   extras?: Extra[]
   /** 被删掉的固定行。没这个字段 = 一行都没删 */
   hiddenFields?: CoreField[]
+  /**
+   * 启用了哪些可选模块（专业技能 / 实习经历 / 项目经历）。
+   * - 有这个字段（哪怕是空数组）：按它来，空数组 = 一个模块都没加（新建简历就是这样）
+   * - 没有这个字段：老数据，按"该模块有内容就算启用"推断，避免老简历内容失踪
+   * 移除模块只是从这张表里拿掉，skills / jobs / projects 里的内容并不清空。
+   */
+  sections?: ResumeSection[]
   education: {
     /** "江西农业大学" */
     school: string

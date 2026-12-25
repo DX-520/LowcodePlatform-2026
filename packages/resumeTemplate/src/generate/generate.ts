@@ -1,6 +1,7 @@
 import { checkFacts } from '../ai/factCheck'
 import { rewriteOne } from '../ai/rewrite'
 import type { ExperienceBank, Highlight, Job, Project, ResumeData } from '../data/types'
+import { SECTION_KEYS } from '../data/sections'
 import { extractJobKeywords, pickTop, rankCandidates } from './select'
 import type { BankCandidate } from './select'
 
@@ -80,9 +81,11 @@ export async function generateForJob(options: Options): Promise<GenerateOutcome>
   const picks = await mapPool(picked, 3, async (candidate) => {
     const originalText = candidate.text
     const result = await rewriteOne(originalText, apiKey, jobIntention)
-    const check = checkFacts(originalText, result.text)
-    // 事实多出来了就不采用，保留原文
-    const finalText = check.passed ? result.text : originalText
+    const candidateText = result.text.trim()
+    const check = checkFacts(originalText, candidateText)
+    // 事实多出来了（或模型返回空）就不采用，保留原文
+    const passed = check.passed && candidateText.length > 0
+    const finalText = passed ? candidateText : originalText
     done += 1
     onProgress?.(done, picked.length)
     return {
@@ -90,7 +93,7 @@ export async function generateForJob(options: Options): Promise<GenerateOutcome>
       originalText,
       finalText,
       mode: result.mode,
-      passed: check.passed,
+      passed,
       changed: finalText !== originalText,
       ...(result.error ? { error: result.error } : {}),
     }
@@ -143,6 +146,12 @@ export async function generateForJob(options: Options): Promise<GenerateOutcome>
     })
   })
 
+  // 生成出来的这份只启用"真有内容"的模块：原本一个模块都没加的空白版本，
+  // 不能因为 sections 还是空数组，把刚生成的实习/项目藏起来
+  const nextSections = SECTION_KEYS.filter((k) =>
+    k === 'skills' ? resume.skills.length > 0 : k === 'jobs' ? jobs.length > 0 : projects.length > 0,
+  )
+
   return {
     data: {
       ...resume,
@@ -150,6 +159,7 @@ export async function generateForJob(options: Options): Promise<GenerateOutcome>
       jdText,
       jobs,
       projects,
+      sections: nextSections,
     },
     picks,
     keywords,

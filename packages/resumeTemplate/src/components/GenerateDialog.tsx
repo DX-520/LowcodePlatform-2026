@@ -16,6 +16,8 @@ type Props = {
   open: boolean
   resume: ResumeData
   bank: ExperienceBank
+  /** 经历库还在从后端读取 */
+  bankLoading: boolean
   loggedIn: boolean
   onClose: () => void
   onApply: (next: ResumeData) => void
@@ -26,6 +28,7 @@ const GenerateDialog = ({
   open,
   resume,
   bank,
+  bankLoading,
   loggedIn,
   onClose,
   onApply,
@@ -57,6 +60,10 @@ const GenerateDialog = ({
   const run = async () => {
     if (!loggedIn) {
       onNeedLogin()
+      return
+    }
+    if (bankLoading) {
+      setError('经历库还在读取，稍等一下再生成')
       return
     }
     if (!jobIntention.trim()) {
@@ -152,7 +159,7 @@ const GenerateDialog = ({
         <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
           <button
             onClick={() => void run()}
-            disabled={running}
+            disabled={running || bankLoading}
             style={{
               flex: 1,
               padding: '9px 0',
@@ -161,16 +168,18 @@ const GenerateDialog = ({
               borderRadius: 6,
               background: '#111',
               color: '#fff',
-              cursor: running ? 'default' : 'pointer',
-              opacity: running ? 0.6 : 1,
+              cursor: running || bankLoading ? 'default' : 'pointer',
+              opacity: running || bankLoading ? 0.6 : 1,
               fontFamily: 'inherit',
             }}
           >
             {running
               ? `生成中 ${progress.done}/${progress.total || '…'}`
-              : outcome
-                ? '重新生成'
-                : '开始生成'}
+              : bankLoading
+                ? '经历库读取中…'
+                : outcome
+                  ? '重新生成'
+                  : '开始生成'}
           </button>
         </div>
 

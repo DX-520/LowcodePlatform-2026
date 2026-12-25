@@ -9,7 +9,7 @@ import { A4, PANEL } from '../constants'
  * 手机：纸独占整屏，宽度是唯一的瓶颈，高度靠上下滚动解决——
  *       所以手机上只按宽度算，否则竖着算出来的比例会让纸小得没法看。
  */
-export function usePaperScale(mobile = false) {
+export function usePaperScale(mobile = false, sidebarCollapsed = false) {
   const [scale, setScale] = useState(1)
 
   useEffect(() => {
@@ -21,7 +21,9 @@ export function usePaperScale(mobile = false) {
       }
 
       const availableHeight = window.innerHeight - 64
-      const availableWidth = window.innerWidth - PANEL - 64
+      // 左栏收起后整屏都归预览区，不再扣掉面板宽度
+      const availableWidth =
+        window.innerWidth - (sidebarCollapsed ? 0 : PANEL) - 64
       setScale(
         Math.min(
           1,
@@ -33,7 +35,7 @@ export function usePaperScale(mobile = false) {
     fit()
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
-  }, [mobile])
+  }, [mobile, sidebarCollapsed])
 
   return scale
 }

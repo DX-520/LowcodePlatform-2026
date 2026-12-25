@@ -5,6 +5,7 @@ import {
   loadResumeById,
   loadResumeList,
   saveResumeById,
+  setDefaultResumeApi,
 } from './api'
 import { emptyResume } from './emptyResume'
 import { clearGuestDraft, readGuestDraft, writeGuestDraft } from './guest'
@@ -42,25 +43,45 @@ export function useResumeStore({ user, authReady }: Options) {
 
   /** 用户在加载完成前就开始改，就不让后到的数据盖掉它 */
   const editedRef = useRef(false)
+  /** 最新数据的同步引用：保存请求飞在路上时用户又改了，靠它判断 dirty 能不能清 */
+  const dataRef = useRef(data)
+  dataRef.current = data
+  /**
+   * 新账号首次进入要 POST 建一份简历。React StrictMode 在开发环境会把
+   * effect 连跑两遍，两遍都读到"列表为空"就会建出两份；按用户记住这次
+   * 创建请求，第二遍复用它。
+   */
+  const createOnceRef = useRef<{ user: string; promise: Promise<ResumeData> } | null>(
+    null,
+  )
+
+  const applyData = useCallback((next: ResumeData) => {
+    dataRef.current = next
+    setDataState(next)
+  }, [])
 
   const setData = useCallback((next: ResumeData) => {
     editedRef.current = true
+    dataRef.current = next
     setDirty(true)
     setDataState(next)
   }, [])
 
   /** 拉版本列表 + 打开某一份（不传就打开默认的） */
-  const openVersion = useCallback(async (resumeId?: number) => {
-    const list = await loadResumeList()
-    setVersions(list)
-    const target = resumeId ?? list[0]?.id
-    if (target === undefined) return null
-    const loaded = await loadResumeById(target)
-    setDataState(loaded)
-    setCurrentId(loaded.id ?? target)
-    setDirty(false)
-    return loaded
-  }, [])
+  const openVersion = useCallback(
+    async (resumeId?: number) => {
+      const list = await loadResumeList()
+      setVersions(list)
+      const target = resumeId ?? list[0]?.id
+      if (target === undefined) return null
+      const loaded = await loadResumeById(target)
+      applyData(loaded)
+      setCurrentId(loaded.id ?? target)
+      setDirty(false)
+      return loaded
+    },
+    [applyData],
+  )
 
   useEffect(() => {
     if (!authReady) return
@@ -72,7 +93,9 @@ export function useResumeStore({ user, authReady }: Options) {
 
     if (!user) {
       // 游客：浏览器里有什么就用什么
-      setDataState(readGuestDraft() ?? emptyResume())
+      const next = readGuestDraft() ?? emptyResume()
+      dataRef.current = next
+      setDataState(next)
       setDirty(false)
       setSource('guest')
       return
@@ -85,7 +108,17 @@ export function useResumeStore({ user, authReady }: Options) {
 
         if (list.length === 0) {
           // 新账号：先建一份空白简历，顺手把游客草稿的问询挂起来
-          const created = await createResumeApi({ title: '我的简历' })
+          if (createOnceRef.current?.user !== user) {
+            const promise = createResumeApi({ title: '我的简历' })
+            createOnceRef.current = { user, promise }
+            // 创建失败就别把它缓存成"永远失败"
+            promise.catch(() => {
+              if (createOnceRef.current?.promise === promise) {
+                createOnceRef.current = null
+              }
+            })
+          }
+          const created = await createOnceRef.current.promise
           if (!alive) return
           setVersions([
             {
@@ -97,8 +130,13 @@ export function useResumeStore({ user, authReady }: Options) {
             },
           ])
           setCurrentId(created.id ?? null)
-          setDataState(readGuestDraft() ?? created)
-          setGuestDraftWaiting(readGuestDraft() !== null)
+          const draft = readGuestDraft()
+          setGuestDraftWaiting(draft !== null)
+          if (!editedRef.current) {
+            const next = draft ?? created
+            dataRef.current = next
+            setDataState(next)
+          }
           setSource('cloud')
           return
         }
@@ -108,16 +146,19 @@ export function useResumeStore({ user, authReady }: Options) {
         setVersions(list)
         setCurrentId(loaded.id ?? list[0].id)
         if (!editedRef.current) {
+          dataRef.current = loaded
           setDataState(loaded)
           setDirty(false)
         }
         setSource('cloud')
       } catch {
         if (!alive) return
-        // 后端挂了，退回游客模式，至少还能用
+        // 后端挂了，退回本机模式，至少还能用
         setSource('guest')
         if (!editedRef.current) {
-          setDataState(readGuestDraft() ?? emptyResume())
+          const next = readGuestDraft() ?? emptyResume()
+          dataRef.current = next
+          setDataState(next)
           setDirty(false)
         }
       }
@@ -131,19 +172,32 @@ export function useResumeStore({ user, authReady }: Options) {
   /** 保存；返回一句给用户看的结果，成功失败都用它 */
   const save = useCallback(
     async (override?: ResumeData): Promise<string> => {
-      const payload = override ?? data
+      const payload = override ?? dataRef.current
       if (user && currentId !== null) {
         await saveResumeById(currentId, payload)
-        setDirty(false)
+        // 请求飞在路上时用户又改了：不能清 dirty，否则界面显示"已保存"但还有改动没落库
+        if (dataRef.current === payload) {
+          setDirty(false)
+          editedRef.current = false
+        }
         // 标题/求职意向改了，列表也要跟着新
         await loadResumeList().then(setVersions).catch(() => {})
         return '已保存到云端'
       }
+      if (user) {
+        if (source === 'loading') {
+          throw new Error('账号里的简历还在加载，稍等一下再保存')
+        }
+        // 登录了但后端连不上（启动时降级到本机）：别假装存进了云端
+        writeGuestDraft(payload)
+        if (dataRef.current === payload) setDirty(false)
+        return '云端暂时连不上，已先保存在本机浏览器'
+      }
       writeGuestDraft(payload)
-      setDirty(false)
+      if (dataRef.current === payload) setDirty(false)
       return '已保存在本机浏览器（登录后可长期保存）'
     },
-    [user, currentId, data],
+    [user, currentId, source],
   )
 
   /**
@@ -166,21 +220,27 @@ export function useResumeStore({ user, authReady }: Options) {
         }
       }
       const loaded = await loadResumeById(id)
-      setDataState(loaded)
+      // 记住这次切换：把选中的版本设为默认，刷新后仍打开它，而不是跳回上一份默认
+      await setDefaultResumeApi(id).catch(() => {})
+      applyData({ ...loaded, isDefault: true })
       setCurrentId(loaded.id ?? id)
+      setVersions((prev) =>
+        prev
+          .map((v) => ({ ...v, isDefault: v.id === id }))
+          // 默认版本排最前，与后端 listResumes 的顺序保持一致
+          .sort((a, b) => Number(b.isDefault) - Number(a.isDefault)),
+      )
       editedRef.current = false
       setDirty(false)
     },
-    [currentId, dirty, save],
+    [currentId, dirty, save, applyData],
   )
 
   /** 新建版本；copyFromId 有值时复制那一份的内容 */
   const createVersion = useCallback(
     async (title: string, copyFromId?: number) => {
       // 先在"复制来源"之前把当前改动存掉，否则复制到的是数据库里的旧版本
-      if (dirty && copyFromId !== undefined) {
-        await save().catch(() => {})
-      }
+      if (dirty) await save()
       const created = await createResumeApi({ title, copyFromId })
       await openVersion(created.id)
       return created
@@ -193,12 +253,17 @@ export function useResumeStore({ user, authReady }: Options) {
     async (id: number) => {
       await deleteResumeApi(id)
       const remaining = await loadResumeList().catch(() => [])
+      if (id !== currentId) {
+        // 删的是别的版本：只更新列表，当前正在编辑的内容和未保存改动都不动
+        setVersions(remaining)
+        return
+      }
       if (remaining.length === 0) {
         const created = await createResumeApi({ title: '我的简历' })
         await openVersion(created.id)
         return
       }
-      await openVersion(id === currentId ? remaining[0].id : currentId ?? undefined)
+      await openVersion(remaining[0].id)
     },
     [currentId, openVersion],
   )
@@ -208,11 +273,13 @@ export function useResumeStore({ user, authReady }: Options) {
     const draft = readGuestDraft()
     if (!draft || currentId === null) return
     await saveResumeById(currentId, { ...draft, id: currentId })
-    setDataState({ ...draft, id: currentId })
+    applyData({ ...draft, id: currentId })
     setDirty(false)
     clearGuestDraft()
     setGuestDraftWaiting(false)
-  }, [currentId])
+    await loadResumeList().then(setVersions).catch(() => {})
+  }, [currentId, applyData])
+
   /** 重新拉一遍版本列表（新建/删除后调用） */
   const refreshVersions = useCallback(async () => {
     setVersions(await loadResumeList())

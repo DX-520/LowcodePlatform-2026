@@ -12,6 +12,8 @@ export const emptyResume = (): ResumeData => ({
   phone: '',
   email: '',
   education: { school: '', major: '', graduation: '' },
+  // 三个可选模块默认一个都不摆，用户点「＋ 模块」按需添加
+  sections: [],
   skills: [],
   jobs: [],
   projects: [],

@@ -8,7 +8,9 @@ import type { ResumeData } from '../data/types'
  */
 export function exportResumePdf(data: ResumeData) {
   const previousTitle = document.title
-  document.title = `${data.name}-${data.jobIntention}-简历`
+  // 名字/意向可能还没填，别导出成 "-简历"
+  const label = [data.name, data.jobIntention].map((s) => s.trim()).filter(Boolean)
+  document.title = label.length ? `${label.join('-')}-简历` : '我的简历'
 
   window.addEventListener(
     'afterprint',

@@ -22,6 +22,14 @@ import { BASE, DB } from './db.js'
  */
 
 const CREATE_TABLES = [
+  // 一次性数据迁移的完成标记：initSchema() 会被反复执行（每次部署/建库），
+  // 数据搬运类迁移只能做一次，靠这张表记住"做过了"
+  `CREATE TABLE IF NOT EXISTS schema_migrations (
+    name       VARCHAR(100) NOT NULL,
+    applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (name)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
   `CREATE TABLE IF NOT EXISTS users (
     id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
     email         VARCHAR(120) NOT NULL,
@@ -79,6 +87,8 @@ const CREATE_TABLES = [
     photo         MEDIUMTEXT NULL,
     -- 被删掉的固定行，逗号分隔（name,jobIntention,phone,email,education）
     hidden_fields VARCHAR(300) NOT NULL DEFAULT '',
+    -- 启用的可选模块，逗号分隔（skills,jobs,projects）；NULL = 老数据按内容推断
+    sections      VARCHAR(120) NULL,
     school        VARCHAR(100) NOT NULL DEFAULT '',
     major         VARCHAR(100) NOT NULL DEFAULT '',
     graduation    VARCHAR(50)  NOT NULL DEFAULT '',
@@ -201,12 +211,43 @@ export async function initSchema(): Promise<void> {
   await ensureProjectUrl(conn)
   await ensurePhotoText(conn)
   await ensureHiddenFields(conn)
+  await ensureSections(conn)
   // 2026-12-08：一人多份 + 经历库
   await dropSingleResumeUnique(conn)
   await ensureMultiResumeColumns(conn)
   await ensureSourceColumns(conn)
   await migrateToExperienceBank(conn)
+  // 老库可能因为旧 PUT 语义留下多条 is_default=1，补一次"每人恰好一个默认版本"
+  await ensureSingleDefault(conn)
   await conn.end()
+}
+
+/**
+ * 每个用户恰好有一个默认版本。
+ *
+ * 旧版 replaceResume 直接把前端传来的 isDefault 写进库，前端手里的旧值
+ * 会把别的版本也设成默认（2026-12-10 本地库里就出现了同一个用户两条 is_default=1）。
+ * 这里保留"最新更新的那个默认版本"；如果一个默认都没有，就把最近更新的那份设为默认。
+ */
+async function ensureSingleDefault(conn: Connection): Promise<void> {
+  const [users] = await conn.query<RowDataPacket[]>(
+    'SELECT DISTINCT user_id FROM resumes WHERE user_id IS NOT NULL',
+  )
+  for (const u of users) {
+    const userId = Number(u.user_id)
+    const [rows] = await conn.query<RowDataPacket[]>(
+      `SELECT id, is_default FROM resumes WHERE user_id = ?
+        ORDER BY is_default DESC, updated_at DESC, id DESC`,
+      [userId],
+    )
+    const keep = rows[0]
+    if (!keep) continue
+    await conn.execute('UPDATE resumes SET is_default = 1 WHERE id = ?', [keep.id])
+    await conn.execute(
+      'UPDATE resumes SET is_default = 0 WHERE user_id = ? AND id <> ? AND is_default <> 0',
+      [userId, keep.id],
+    )
+  }
 }
 
 /**
@@ -223,6 +264,19 @@ async function ensurePhotoText(conn: Connection): Promise<void> {
   if (String(cols[0].DATA_TYPE).toLowerCase() === 'mediumtext') return
 
   await conn.query('ALTER TABLE resumes MODIFY COLUMN photo MEDIUMTEXT NULL')
+}
+
+/** 老库升级：2026-12-25 加的"可选模块开关"列（NULL = 老数据，前端按内容推断） */
+async function ensureSections(conn: Connection): Promise<void> {
+  const [cols] = await conn.query<RowDataPacket[]>(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'resumes' AND COLUMN_NAME = 'sections'`,
+    [DB.database],
+  )
+  if (cols.length > 0) return
+  await conn.query(
+    'ALTER TABLE resumes ADD COLUMN sections VARCHAR(120) NULL AFTER hidden_fields',
+  )
 }
 
 /** 老库升级：2026-12-10 加的"被删掉的固定行"列 */
@@ -406,6 +460,13 @@ async function ensureSourceColumns(conn: Connection): Promise<void> {
  * → 按 sort 顺序回填每条 highlight 的 source_bullet_id。
  */
 async function migrateToExperienceBank(conn: Connection): Promise<void> {
+  const MIGRATION = '2026-12-08_experience_bank'
+  const [done] = await conn.query<RowDataPacket[]>(
+    'SELECT name FROM schema_migrations WHERE name = ?',
+    [MIGRATION],
+  )
+  if (done.length > 0) return
+
   const [resumes] = await conn.query<RowDataPacket[]>(
     'SELECT id, user_id FROM resumes WHERE user_id IS NOT NULL',
   )
@@ -484,6 +545,11 @@ async function migrateToExperienceBank(conn: Connection): Promise<void> {
       }
     }
   }
+
+  // 标记完成：以后 initSchema() 再跑不会把用户新建的手填经历再次搬进经历库
+  await conn.query('INSERT IGNORE INTO schema_migrations (name) VALUES (?)', [
+    MIGRATION,
+  ])
 }
 
 function insertExperience(

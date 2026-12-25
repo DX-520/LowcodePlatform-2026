@@ -14,6 +14,7 @@ import { BadRequestError, NotFoundError } from './store.js'
  * 所以浏览器看到的还是同一个域，不用处理跨域。
  */
 const app = express()
+app.disable('x-powered-by')
 
 // 简历正文可能有几万字，2MB 足够；再大就是有人在用它干别的
 app.use(express.json({ limit: '2mb' }))
@@ -49,8 +50,24 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     res.status(404).json({ error: message })
     return
   }
+
+  // express.json() 抛出的请求体错误（非法 JSON / 太大）自带 4xx 状态码
+  const status =
+    typeof err === 'object' && err !== null && 'status' in err
+      ? Number((err as { status?: unknown }).status)
+      : NaN
+  if (status === 400) {
+    res.status(400).json({ error: '请求体不是合法的 JSON' })
+    return
+  }
+  if (status === 413) {
+    res.status(413).json({ error: '请求内容太大了' })
+    return
+  }
+
+  // 真正的内部错误只写日志，不把 SQL / 堆栈细节回给客户端
   console.error('[server]', err)
-  res.status(500).json({ error: message })
+  res.status(500).json({ error: '服务器内部错误' })
 })
 
 const PORT = Number(process.env.PORT ?? 3001)

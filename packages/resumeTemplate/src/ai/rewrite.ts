@@ -50,6 +50,8 @@ function explainHttpError(status: number, detail: string): string {
   return `接口返回 ${status}${detail ? `：${detail.slice(0, 120)}` : ''}`
 }
 
+const REQUEST_TIMEOUT_MS = 30_000
+
 async function callDeepSeek(
   text: string,
   apiKey: string,
@@ -59,22 +61,36 @@ async function callDeepSeek(
     ? `目标岗位：${jobIntention}\n原文：${text}`
     : text
 
-  const response = await fetch('https://api.deepseek.com/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      temperature: 0.3,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: userPrompt },
-      ],
-    }),
-  })
+  // 接口偶尔会挂住不返回；加超时，别让弹窗一直转圈
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  let response: Response
+  try {
+    response = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        temperature: 0.3,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+      signal: controller.signal,
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('请求超时（30 秒），请检查网络后重试')
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
 
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
@@ -87,7 +103,10 @@ async function callDeepSeek(
 
   const parsed = JSON.parse(content)
   if (typeof parsed.text !== 'string') throw new Error('模型返回格式不符合约定')
-  return parsed.text.trim()
+  const result = parsed.text.trim()
+  // 模型偶尔返回空串：不能当成"没有新增事实"就采用，否则会把这条要点清空
+  if (!result) throw new Error('模型返回了空内容')
+  return result
 }
 
 /**

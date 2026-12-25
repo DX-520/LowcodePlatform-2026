@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DEFAULT_TEMPLATE_ID } from '../templates/registry'
+import { DEFAULT_TEMPLATE_ID, TEMPLATES } from '../templates/registry'
 
 const STORAGE_KEY = 'resume.template'
 
@@ -10,7 +10,11 @@ const STORAGE_KEY = 'resume.template'
 export function useTemplateChoice() {
   const [templateId, setTemplateId] = useState(() => {
     try {
-      return localStorage.getItem(STORAGE_KEY) ?? DEFAULT_TEMPLATE_ID
+      const saved = localStorage.getItem(STORAGE_KEY)
+      // 旧版本/手改留下的失效 id 回退默认，避免所有模板按钮都不高亮
+      return saved && TEMPLATES.some((t) => t.id === saved)
+        ? saved
+        : DEFAULT_TEMPLATE_ID
     } catch {
       return DEFAULT_TEMPLATE_ID
     }

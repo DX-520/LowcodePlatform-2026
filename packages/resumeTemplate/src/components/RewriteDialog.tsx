@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { MODEL, rewriteOne } from '../ai/rewrite'
 import { checkFacts } from '../ai/factCheck'
@@ -55,7 +55,12 @@ const RewriteDialog = ({ original, jobIntention, onApply, onClose }: Props) => {
     setLoading(false)
   }
 
+  /** StrictMode 开发环境 effect 会跑两遍：只发一次请求，别重复扣调用额度 */
+  const startedRef = useRef(false)
+
   useEffect(() => {
+    if (startedRef.current) return
+    startedRef.current = true
     void run(loadApiKey())
     // 只在打开时跑一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,9 +70,11 @@ const RewriteDialog = ({ original, jobIntention, onApply, onClose }: Props) => {
   const canApply = !loading && check.passed && draft.trim().length > 0
 
   const handleSaveKey = () => {
-    saveApiKey(keyInput)
-    setKey(keyInput.trim())
-    void run(keyInput)
+    const trimmed = keyInput.trim()
+    saveApiKey(trimmed)
+    setKey(trimmed)
+    setKeyInput(trimmed)
+    void run(trimmed)
   }
 
   const handleClearKey = () => {

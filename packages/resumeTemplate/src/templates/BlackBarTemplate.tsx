@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import type { TemplateProps } from './types'
+import { showSection } from '../data/sections'
 
 /**
  * 商务黑：以默认模板为基础，唯一区别是
@@ -91,7 +92,14 @@ const BlackBarTemplate = ({ data, typo }: TemplateProps) => {
           {/* 自己加的补充行；加了没填的不印 */}
           {(data.extras ?? []).map((extra, i) =>
             extra.label || extra.value ? (
-              <p key={i} style={{ margin: `${gap}px 0 0`, color: '#555' }}>
+              <p
+                key={i}
+                style={{
+                  margin: `${gap}px 0 0`,
+                  color: '#555',
+                  whiteSpace: 'pre-wrap',
+                }}
+              >
                 {extra.label && `${extra.label}：`}
                 {extra.value}
               </p>
@@ -122,91 +130,104 @@ const BlackBarTemplate = ({ data, typo }: TemplateProps) => {
         )}
       </div>
 
-      <h2 style={sectionTitle}>
-        <span style={titleChip}>专业技能</span>
-      </h2>
-      {data.skills.map((skill, i) => (
-        <p key={i} style={{ margin: `${gap}px 0` }}>
-          {skill.label && <strong>{skill.label}：</strong>}
-          {renderRich(skill.content)}
-        </p>
-      ))}
-
-      <h2 style={sectionTitle}>
-        <span style={titleChip}>实习经历</span>
-      </h2>
-
-      {data.jobs.map((job, i) => (
-        <Fragment key={i}>
-          <div style={entryHeader}>
-            <span style={chip}>
-              {job.start} - {job.end}
-            </span>
-            <span style={chip}>
-              <strong>{job.company}</strong>
-            </span>
-            <span style={chip}>{job.role}</span>
-          </div>
-          {job.techStack && (
-            <p style={{ margin: `${gap}px 0` }}>
-              <strong>技术栈：</strong>
-              {job.techStack}
-            </p>
-          )}
-          {job.highlights.map((h, j) => (
-            <p key={j} data-cut={`job:${i}:${j}`} style={{ margin: `${gap}px 0` }}>
-              <strong>{h.label}：</strong>
-              {h.content}
+      {/* 三个模块都是可选件：没启用、或启用了还没填，都不印标题 */}
+      {showSection(data, 'skills') && (
+        <>
+          <h2 style={sectionTitle}>
+            <span style={titleChip}>专业技能</span>
+          </h2>
+          {data.skills.map((skill, i) => (
+            <p key={i} style={{ margin: `${gap}px 0` }}>
+              {skill.label && <strong>{skill.label}：</strong>}
+              {renderRich(skill.content)}
             </p>
           ))}
-        </Fragment>
-      ))}
+        </>
+      )}
 
-      <h2 style={sectionTitle}>
-        <span style={titleChip}>项目经历</span>
-      </h2>
+      {showSection(data, 'jobs') && (
+        <>
+          <h2 style={sectionTitle}>
+            <span style={titleChip}>实习经历</span>
+          </h2>
 
-      {data.projects.map((project, i) => (
-        <Fragment key={i}>
-          <div style={entryHeader}>
-            <span style={chip}>
-              {project.start} - {project.end}
-            </span>
-            <span style={chip}>
-              <strong>{project.name}</strong>
-            </span>
-            <span style={chip}>{project.role}</span>
-          </div>
-          {project.techStack && (
-            <p style={{ margin: `${gap}px 0` }}>
-              <strong>技术栈：</strong>
-              {project.techStack}
-            </p>
-          )}
-          {project.link && (
-            <p style={{ margin: `${gap}px 0` }}>
-              <strong>GitHub仓库：</strong>
-              {project.link}
-            </p>
-          )}
-          {project.url && (
-            <p style={{ margin: `${gap}px 0` }}>
-              <strong>项目地址：</strong>
-              {project.url}
-            </p>
-          )}
-          {project.highlights.map((h, j) => (
-            <p
-              key={j}
-              data-cut={`project:${i}:${j}`}
-              style={{ margin: `${gap}px 0` }}
-            >
-              <strong>{h.label}：</strong>
-              {h.content}
-            </p>
+          {data.jobs.map((job, i) => (
+            <Fragment key={i}>
+              <div style={entryHeader}>
+                <span style={chip}>
+                  {job.start} - {job.end}
+                </span>
+                <span style={chip}>
+                  <strong>{job.company}</strong>
+                </span>
+                <span style={chip}>{job.role}</span>
+              </div>
+              {job.techStack && (
+                <p style={{ margin: `${gap}px 0` }}>
+                  <strong>技术栈：</strong>
+                  {job.techStack}
+                </p>
+              )}
+              {job.highlights.map((h, j) => (
+                <p key={j} data-cut={`job:${i}:${j}`} style={{ margin: `${gap}px 0` }}>
+                  <strong>{h.label}：</strong>
+                  {h.content}
+                </p>
+              ))}
+            </Fragment>
           ))}
-        </Fragment>
-      ))}
+        </>
+      )}
+
+      {showSection(data, 'projects') && (
+        <>
+          <h2 style={sectionTitle}>
+            <span style={titleChip}>项目经历</span>
+          </h2>
+
+          {data.projects.map((project, i) => (
+            <Fragment key={i}>
+              <div style={entryHeader}>
+                <span style={chip}>
+                  {project.start} - {project.end}
+                </span>
+                <span style={chip}>
+                  <strong>{project.name}</strong>
+                </span>
+                <span style={chip}>{project.role}</span>
+              </div>
+              {project.techStack && (
+                <p style={{ margin: `${gap}px 0` }}>
+                  <strong>技术栈：</strong>
+                  {project.techStack}
+                </p>
+              )}
+              {project.link && (
+                <p style={{ margin: `${gap}px 0` }}>
+                  <strong>GitHub仓库：</strong>
+                  {project.link}
+                </p>
+              )}
+              {project.url && (
+                <p style={{ margin: `${gap}px 0` }}>
+                  <strong>项目地址：</strong>
+                  {project.url}
+                </p>
+              )}
+              {project.highlights.map((h, j) => (
+                <p
+                  key={j}
+                  data-cut={`project:${i}:${j}`}
+                  style={{ margin: `${gap}px 0` }}
+                >
+                  <strong>{h.label}：</strong>
+                  {h.content}
+                </p>
+              ))}
+            </Fragment>
+          ))}
+        </>
+      )}
     </div>
   )
 }

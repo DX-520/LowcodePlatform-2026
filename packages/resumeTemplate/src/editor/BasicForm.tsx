@@ -313,55 +313,6 @@ const BasicForm = ({ data, onChange }: Props) => {
         </FieldRow>
       )}
 
-      {/* 补充行：微信 / GitHub / 个人主页这些，自己加自己删 */}
-      <div style={rowStyle}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 4,
-          }}
-        >
-          <label style={{ ...labelStyle, marginBottom: 0 }}>补充信息</label>
-          <button onClick={addExtra} style={addButtonStyle}>
-            + 添加一行
-          </button>
-        </div>
-
-        <p style={hintStyle}>
-          微信、GitHub、个人主页这些，一行一个；空着的不印在纸上。
-        </p>
-
-        {extras.map((extra, i) => (
-          <div
-            key={i}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              marginBottom: 6,
-            }}
-          >
-            <input
-              style={{ ...inputStyle, width: 84, flexShrink: 0 }}
-              value={extra.label}
-              placeholder="微信"
-              onChange={(e) => patchExtra(i, { label: e.target.value })}
-            />
-            <input
-              style={{ ...inputStyle, minWidth: 0 }}
-              value={extra.value}
-              placeholder="lsq_520"
-              onChange={(e) => patchExtra(i, { value: e.target.value })}
-            />
-            <button onClick={() => removeExtra(i)} style={removeButtonStyle}>
-              删除
-            </button>
-          </div>
-        ))}
-      </div>
-
       <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '16px 0' }} />
 
       {/* 教育背景在纸上是并成一行画的，所以三格共用一个「删除」 */}
@@ -389,6 +340,62 @@ const BasicForm = ({ data, onChange }: Props) => {
           </div>
         </FieldRow>
       )}
+
+      {/* 补充行：微信 / GitHub / 个人主页这些，自己加自己删 */}
+      <div style={{ ...rowStyle, marginTop: 12 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 4,
+          }}
+        >
+          <label style={{ ...labelStyle, marginBottom: 0 }}>补充信息</label>
+          <button onClick={addExtra} style={addButtonStyle}>
+            + 添加一行
+          </button>
+        </div>
+
+        <p style={hintStyle}>
+          微信、GitHub、个人主页这些，一条一组：标题写名字，内容写具体信息；空着的不印在纸上。
+        </p>
+
+        {extras.map((extra, i) => (
+          <div key={i} style={{ marginBottom: 10 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <label style={labelStyle}>标题</label>
+              <button onClick={() => removeExtra(i)} style={removeButtonStyle}>
+                删除
+              </button>
+            </div>
+            <input
+              style={{ ...inputStyle, marginBottom: 8 }}
+              value={extra.label}
+              placeholder="微信"
+              onChange={(e) => patchExtra(i, { label: e.target.value })}
+            />
+            <label style={labelStyle}>内容</label>
+            <textarea
+              style={{
+                ...inputStyle,
+                minHeight: 64,
+                lineHeight: 1.5,
+                resize: 'vertical',
+              }}
+              value={extra.value}
+              placeholder="lsq_520"
+              onChange={(e) => patchExtra(i, { value: e.target.value })}
+            />
+          </div>
+        ))}
+      </div>
 
       {/* 删掉的固定行在这里躺着，点一下就恢复（空的，重新填） */}
       {hidden.length > 0 && (

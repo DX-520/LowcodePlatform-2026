@@ -53,6 +53,12 @@ export async function deleteResumeApi(id: number): Promise<void> {
   if (!res.ok) throw await parseError(res)
 }
 
+/** 把某一份版本设为默认（刷新 / 下次打开时回到它） */
+export async function setDefaultResumeApi(id: number): Promise<void> {
+  const res = await fetch(`/api/resumes/${id}/default`, { method: 'PUT' })
+  if (!res.ok) throw await parseError(res)
+}
+
 /* ---------------- 兼容旧接口 ---------------- */
 
 /** 读默认版本；账号还没建过简历时抛 code = 'NO_RESUME' */

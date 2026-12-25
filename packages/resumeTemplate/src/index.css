@@ -15,6 +15,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* 表单控件默认不继承字体，各浏览器会换回 Times/宋体，统一让它们跟随页面字体 */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
 /* ---------- 手机版 ---------- */
 
 /* 100vh 在手机浏览器里是"地址栏缩起来时"的高度，一动就跳；
@@ -114,4 +122,12 @@ body {
     visibility: visible !important;
     pointer-events: auto !important;
   }
+}
+
+/* 内容页 tab 行：模块多时可横向滑，但不显示滚动条 */
+.tab-scroll {
+  scrollbar-width: none;
+}
+.tab-scroll::-webkit-scrollbar {
+  display: none;
 }

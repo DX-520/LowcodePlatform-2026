@@ -1,15 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { CSSProperties, ComponentType, RefObject } from 'react'
 import BasicForm from '../editor/BasicForm'
 import SkillsForm from '../editor/SkillsForm'
 import JobsForm from '../editor/JobsForm'
 import ProjectsForm from '../editor/ProjectsForm'
+import ExperienceBankView from '../editor/ExperienceBankView'
 import StatusBar from '../components/StatusBar'
 import CutPanel from '../components/CutPanel'
 import PaperPreview from '../components/PaperPreview'
-import { TABS, sourceBadge } from '../editor/common'
-import type { TabKey } from '../editor/common'
-import type { ResumeData } from '../data/types'
+import { sourceBadge } from '../editor/common'
+import { SECTION_KEYS, SECTION_LABELS, enabledSections } from '../data/sections'
+import type { ExperienceBank, ResumeData, ResumeSection } from '../data/types'
 import type { DataSource } from '../data/useResumeStore'
 import type { FitEngine } from '../layout/useFitEngine'
 import type { TemplateProps } from '../templates/types'
@@ -49,6 +50,13 @@ type Props = {
   /** 整页档的缩放比，由 usePaperScale 按屏宽算好 */
   scale: number
   contentRef: RefObject<HTMLDivElement | null>
+  /** 经历库：事实层 */
+  bank: ExperienceBank
+  onBankChange: (next: ExperienceBank) => void
+  onSaveBank: () => void
+  bankSaving: boolean
+  bankStatus: string
+  bankLoading: boolean
 }
 
 /** 底栏左右两段的"分段开关" */
@@ -115,10 +123,40 @@ const zoomChip = (active: boolean): CSSProperties => ({
   cursor: 'pointer',
 })
 
+/** 手机版的 tab：基本信息 + 已启用的可选模块 + 经历库 */
+type TabKey = 'basic' | ResumeSection | 'bank'
+
 const MobileShell = (p: Props) => {
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const [zoom, setZoom] = useState<'fit' | 'actual'>('fit')
   const [tab, setTab] = useState<TabKey>('basic')
+  /** 经历库也是页面级 tab，其余是内容页的可选模块 */
+  const [moduleOpen, setModuleOpen] = useState(false)
+
+  const enabled = enabledSections(p.data)
+  const tabs: { key: TabKey; label: string }[] = [
+    { key: 'basic', label: '基本信息' },
+    ...enabled.map((key) => ({ key, label: SECTION_LABELS[key] })),
+    { key: 'bank', label: '经历库' },
+  ]
+
+  /** 和桌面一致：移除只收起内容，保留数据；再点一次加回来 */
+  const toggleModule = (key: ResumeSection) => {
+    const on = enabled.includes(key)
+    const next = on
+      ? enabled.filter((k) => k !== key)
+      : SECTION_KEYS.filter((k) => k === key || enabled.includes(k))
+    p.onChange({ ...p.data, sections: next })
+    if (!on) setTab(key)
+    else if (tab === key) setTab('basic')
+  }
+
+  useEffect(() => {
+    if (tab !== 'basic' && tab !== 'bank' && !enabled.includes(tab)) {
+      setTab('basic')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled.join(','), tab])
 
   const badge = sourceBadge(p.source)
   const editing = mode === 'edit'
@@ -146,11 +184,22 @@ const MobileShell = (p: Props) => {
         onChange={(jobs) => p.onChange({ ...p.data, jobs })}
         jobIntention={p.data.jobIntention}
       />
-    ) : (
+    ) : tab === 'projects' ? (
       <ProjectsForm
         projects={p.data.projects}
         onChange={(projects) => p.onChange({ ...p.data, projects })}
         jobIntention={p.data.jobIntention}
+      />
+    ) : (
+      // 经历库页签：编辑的是事实层，不是当前简历里的项目经历
+      <ExperienceBankView
+        bank={p.bank}
+        onChange={p.onBankChange}
+        onSave={p.onSaveBank}
+        saving={p.bankSaving}
+        status={p.bankStatus}
+        loggedIn={!!p.user}
+        loading={p.bankLoading}
       />
     )
 
@@ -363,7 +412,7 @@ const MobileShell = (p: Props) => {
               overflowX: 'auto',
             }}
           >
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
@@ -372,7 +421,50 @@ const MobileShell = (p: Props) => {
                 {t.label}
               </button>
             ))}
+            <button
+              onClick={() => setModuleOpen((v) => !v)}
+              style={{
+                ...tabBtn(false),
+                background: '#fff',
+                border: '1px dashed #d1d5db',
+                color: '#6b7280',
+              }}
+            >
+              {moduleOpen ? '收起模块' : '＋ 模块'}
+            </button>
           </div>
+
+          {moduleOpen && (
+            <div
+              className="no-print"
+              style={{
+                display: 'flex',
+                gap: 6,
+                padding: '8px 14px',
+                background: '#f9fafb',
+                borderBottom: '1px solid #eee',
+                flexShrink: 0,
+                overflowX: 'auto',
+              }}
+            >
+              {SECTION_KEYS.map((key) => {
+                const on = enabled.includes(key)
+                return (
+                  <button
+                    key={key}
+                    onClick={() => toggleModule(key)}
+                    style={{
+                      ...pillBtn(on),
+                      border: on ? '1px solid #111' : '1px dashed #d1d5db',
+                    }}
+                  >
+                    {on ? '✓ ' : '＋ '}
+                    {SECTION_LABELS[key]}
+                  </button>
+                )
+              })}
+            </div>
+          )}
 
           <div
             style={{

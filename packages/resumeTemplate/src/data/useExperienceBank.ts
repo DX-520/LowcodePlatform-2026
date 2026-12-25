@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadExperiences, saveExperiences } from './api'
 import type { ExperienceBank } from './types'
 
@@ -12,12 +12,18 @@ export function useExperienceBank(user: string | null, authReady: boolean) {
   const [bank, setBank] = useState<ExperienceBank>({ jobs: [], projects: [] })
   const [loading, setLoading] = useState(false)
   const [dirty, setDirty] = useState(false)
+  /** 最新数据的同步引用：保存请求飞在路上时用户又改了，靠它判断 dirty 能不能清 */
+  const bankRef = useRef(bank)
+  bankRef.current = bank
 
   useEffect(() => {
     if (!authReady) return
     if (!user) {
-      setBank({ jobs: [], projects: [] })
+      const empty = { jobs: [], projects: [] }
+      bankRef.current = empty
+      setBank(empty)
       setDirty(false)
+      setLoading(false)
       return
     }
 
@@ -26,6 +32,7 @@ export function useExperienceBank(user: string | null, authReady: boolean) {
     loadExperiences()
       .then((next) => {
         if (!alive) return
+        bankRef.current = next
         setBank(next)
         setDirty(false)
       })
@@ -42,15 +49,17 @@ export function useExperienceBank(user: string | null, authReady: boolean) {
   }, [user, authReady])
 
   const update = useCallback((next: ExperienceBank) => {
+    bankRef.current = next
     setBank(next)
     setDirty(true)
   }, [])
 
   const save = useCallback(async (): Promise<string> => {
-    await saveExperiences(bank)
-    setDirty(false)
+    const payload = bankRef.current
+    await saveExperiences(payload)
+    if (bankRef.current === payload) setDirty(false)
     return '经历库已保存'
-  }, [bank])
+  }, [])
 
   return { bank, update, save, loading, dirty }
 }

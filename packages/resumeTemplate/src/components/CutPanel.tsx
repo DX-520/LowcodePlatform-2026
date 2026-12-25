@@ -7,13 +7,15 @@ type Props = {
   onCut: (s: CutSuggestion) => void
   /** 手机版：占屏幕的份额收窄，给表单让路 */
   compact?: boolean
+  /** 嵌在「功能」页的卡片里：不再自带外边距 */
+  embedded?: boolean
 }
 
 /**
  * 删减建议面板。只在"收到可读性下限还装不下"时出现。
  * 只给建议，不自动删——点「删掉」才动数据。
  */
-const CutPanel = ({ overflow, suggestions, onCut, compact = false }: Props) => {
+const CutPanel = ({ overflow, suggestions, onCut, compact = false, embedded = false }: Props) => {
   if (suggestions.length === 0) return null
 
   const saved = suggestions.reduce((sum, s) => sum + s.height, 0)
@@ -21,12 +23,12 @@ const CutPanel = ({ overflow, suggestions, onCut, compact = false }: Props) => {
   return (
     <div
       style={{
-        padding: compact ? '8px 12px' : '10px 20px',
-        borderBottom: '1px solid #eee',
-        background: '#fff8f8',
+        padding: compact ? '8px 12px' : embedded ? 0 : '10px 14px 0',
+        background: '#fff',
         flexShrink: 0,
-        maxHeight: compact ? 176 : 260,
+        maxHeight: compact ? 176 : 170,
         overflowY: 'auto',
+        boxSizing: 'border-box',
       }}
     >
       <div

@@ -28,15 +28,25 @@ export const resumesRouter = Router()
 
 resumesRouter.use(requireAuth)
 
+/** 路径里的 id 必须是正整数；乱填的直接当"没有这份简历" */
+const parseId = (raw: unknown): number | null => {
+  const n = Number(raw)
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+
 resumesRouter.get('/', async (_req, res) => {
   res.json({ items: await listResumes(res.locals.userId) })
 })
 
 resumesRouter.post('/', async (req, res) => {
   const body = (req.body ?? {}) as { title?: unknown; copyFromId?: unknown }
-  const title = typeof body.title === 'string' ? body.title : undefined
+  const rawTitle =
+    typeof body.title === 'string' ? body.title.trim().slice(0, 100) : ''
+  const title = rawTitle || undefined
   const copyFromId =
-    typeof body.copyFromId === 'number' ? body.copyFromId : undefined
+    typeof body.copyFromId === 'number' && Number.isInteger(body.copyFromId) && body.copyFromId > 0
+      ? body.copyFromId
+      : undefined
 
   const id = await createResume(res.locals.userId, { title, copyFromId })
   const data = await readResume(res.locals.userId, id)
@@ -44,7 +54,8 @@ resumesRouter.post('/', async (req, res) => {
 })
 
 resumesRouter.get('/:id', async (req, res) => {
-  const data = await readResume(res.locals.userId, Number(req.params.id))
+  const id = parseId(req.params.id)
+  const data = id === null ? null : await readResume(res.locals.userId, id)
   if (!data) {
     res.status(404).json({ error: '没有这份简历', code: 'NO_RESUME' })
     return
@@ -53,8 +64,13 @@ resumesRouter.get('/:id', async (req, res) => {
 })
 
 resumesRouter.put('/:id', async (req, res) => {
+  const id = parseId(req.params.id)
+  if (id === null) {
+    res.status(404).json({ error: '没有这份简历' })
+    return
+  }
   const data = validateResume(req.body)
-  await replaceResume(res.locals.userId, Number(req.params.id), data)
+  await replaceResume(res.locals.userId, id, data)
   res.json({
     ok: true,
     counts: {
@@ -68,12 +84,22 @@ resumesRouter.put('/:id', async (req, res) => {
 })
 
 resumesRouter.delete('/:id', async (req, res) => {
-  await deleteResume(res.locals.userId, Number(req.params.id))
+  const id = parseId(req.params.id)
+  if (id === null) {
+    res.status(404).json({ error: '没有这份简历' })
+    return
+  }
+  await deleteResume(res.locals.userId, id)
   res.json({ ok: true })
 })
 
 resumesRouter.put('/:id/default', async (req, res) => {
-  await setDefaultResume(res.locals.userId, Number(req.params.id))
+  const id = parseId(req.params.id)
+  if (id === null) {
+    res.status(404).json({ error: '没有这份简历' })
+    return
+  }
+  await setDefaultResume(res.locals.userId, id)
   res.json({ ok: true })
 })
 

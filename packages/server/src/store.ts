@@ -7,6 +7,7 @@ import type {
   Job,
   Project,
   ResumeData,
+  ResumeSection,
   ResumeSummary,
 } from './types.js'
 
@@ -17,6 +18,16 @@ const parseHiddenFields = (raw: string | null): CoreField[] =>
   String(raw ?? '')
     .split(',')
     .filter((k): k is CoreField => (CORE_FIELDS as readonly string[]).includes(k))
+
+/** 可选模块白名单；库里按逗号存，NULL 表示老数据（没存过，前端按内容推断） */
+const RESUME_SECTIONS = ['skills', 'jobs', 'projects'] as const
+
+const parseSections = (raw: string | null): ResumeSection[] =>
+  String(raw ?? '')
+    .split(',')
+    .filter((k): k is ResumeSection =>
+      (RESUME_SECTIONS as readonly string[]).includes(k),
+    )
 
 /**
  * 存 / 取。
@@ -76,6 +87,8 @@ type ResumeRow = RowDataPacket & {
   photo: string | null
   /** 被删掉的固定行，逗号分隔 */
   hidden_fields: string | null
+  /** 启用的可选模块，逗号分隔；NULL = 老数据（按内容推断） */
+  sections: string | null
   school: string
   major: string
   graduation: string
@@ -198,6 +211,9 @@ export async function readResume(
     ...(parseHiddenFields(r.hidden_fields).length > 0
       ? { hiddenFields: parseHiddenFields(r.hidden_fields) }
       : {}),
+    // NULL = 老数据，不返回这个字段，让前端按"有内容就算启用"推断；
+    // '' = 用户明确把三个模块都移除了，要返回空数组
+    ...(r.sections != null ? { sections: parseSections(r.sections) } : {}),
     extras: extraRows.map((e) => ({
       label: String(e.label ?? ''),
       value: String(e.value_text ?? ''),
@@ -248,25 +264,47 @@ export async function createResume(
   userId: number,
   options: { title?: string; copyFromId?: number } = {},
 ): Promise<number> {
+  // 先把要复制的来源读出来并确认它属于这个用户：
+  // 来源不存在就不该留下一个空壳版本
+  let source: ResumeData | null = null
+  if (options.copyFromId !== undefined) {
+    source = await readResume(userId, options.copyFromId)
+    if (!source) throw new NotFoundError('要复制的简历不存在')
+  }
+
   // 新建的这份就是"当前在改的"，设成默认；老的默认让位。
   // 不这么做的话，刷新页面会跳回最老的那份，用户会以为刚建的生丢了。
-  await pool.execute('UPDATE resumes SET is_default = 0 WHERE user_id = ?', [userId])
+  // 清旧默认 + 插入在同一个事务里：失败时不会出现"一个默认都没有"的中间态。
+  const conn = await pool.getConnection()
+  let newId: number
+  try {
+    await conn.beginTransaction()
+    await conn.execute('UPDATE resumes SET is_default = 0 WHERE user_id = ?', [userId])
+    const [ins] = await conn.execute(
+      `INSERT INTO resumes (user_id, title, is_default) VALUES (?, ?, 1)`,
+      [userId, options.title ?? '新版本'],
+    )
+    newId = Number((ins as { insertId: number }).insertId)
+    await conn.commit()
+  } catch (err) {
+    await conn.rollback()
+    throw err
+  } finally {
+    conn.release()
+  }
 
-  const [ins] = await pool.execute(
-    `INSERT INTO resumes (user_id, title, is_default) VALUES (?, ?, 1)`,
-    [userId, options.title ?? '新版本'],
-  )
-  const newId = Number((ins as { insertId: number }).insertId)
-
-  if (options.copyFromId !== undefined) {
-    const source = await readResume(userId, options.copyFromId)
-    if (source) {
+  if (source) {
+    try {
       await replaceResume(userId, newId, {
         ...source,
         id: newId,
         title: options.title ?? source.title,
         isDefault: true,
       })
+    } catch (err) {
+      // 复制失败就把刚建的空版本删掉，别留半成品
+      await deleteResume(userId, newId).catch(() => {})
+      throw err
     }
   }
 
@@ -329,24 +367,40 @@ export async function replaceResume(
 
     const [rows] = await conn.query<RowDataPacket[]>(
       userId === null
-        ? 'SELECT id, title, jd_text, is_default, hidden_fields FROM resumes WHERE id = ?'
-        : 'SELECT id, title, jd_text, is_default, hidden_fields FROM resumes WHERE id = ? AND user_id = ?',
+        ? 'SELECT id, title, jd_text, is_default, hidden_fields, sections FROM resumes WHERE id = ?'
+        : 'SELECT id, title, jd_text, is_default, hidden_fields, sections FROM resumes WHERE id = ? AND user_id = ?',
       userId === null ? [resumeId] : [resumeId, userId],
     )
     if (rows.length === 0) throw new NotFoundError('没有这份简历')
     const current = rows[0]
+
+    /*
+     * is_default 只允许"升"不允许"降"：
+     * - 显式传 true：把同一用户其它版本的默认清掉，再把自己设成默认；
+     * - 传 false 或没传：保持数据库里的原值。
+     * 前端保存时带上的是加载那一刻的旧值（可能是 false），如果照单全收，
+     * 会把当前默认版本清成 0 条默认；反过来传 true 又不清别人，就会出现多条默认。
+     */
+    const wantsDefault = data.isDefault === true
+    if (wantsDefault && userId !== null) {
+      await conn.execute(
+        'UPDATE resumes SET is_default = 0 WHERE user_id = ? AND id <> ?',
+        [userId, resumeId],
+      )
+    }
 
     await conn.execute(
       `UPDATE resumes SET
          title = ?, jd_text = ?, is_default = ?,
          name = ?, job_intention = ?, phone = ?, email = ?, photo = ?,
          hidden_fields = ?,
+         sections = ?,
          school = ?, major = ?, graduation = ?
        WHERE id = ?`,
       [
         data.title !== undefined ? data.title : String(current.title ?? ''),
         data.jdText !== undefined ? data.jdText : (current.jd_text as string | null),
-        data.isDefault !== undefined ? (data.isDefault ? 1 : 0) : Number(current.is_default),
+        wantsDefault ? 1 : Number(current.is_default),
         data.name,
         data.jobIntention,
         data.phone,
@@ -356,6 +410,11 @@ export async function replaceResume(
         data.hiddenFields !== undefined
           ? data.hiddenFields.join(',')
           : String(current.hidden_fields ?? ''),
+        // 同样"不传就保留"：老缓存前端 PUT 不带 sections，不能把用户加的模块冲掉；
+        // 值保持 NULL 或原样时也别把它变成空串（NULL 和 '' 语义不同）
+        data.sections !== undefined
+          ? data.sections.join(',')
+          : (current.sections as string | null),
         data.education.school,
         data.education.major,
         data.education.graduation,
@@ -562,13 +621,16 @@ export async function replaceExperiences(
     )
     const ownedExp = new Set(existingExp.map((r) => Number(r.id)))
 
+    // 要点 id 与所属经历的对应关系（按经历校验，不能跨经历套用别人的 id）
     const [existingBullets] = await conn.query<RowDataPacket[]>(
-      `SELECT b.id FROM experience_bullets b
+      `SELECT b.id, b.experience_id FROM experience_bullets b
          JOIN experiences e ON e.id = b.experience_id
         WHERE e.user_id = ?`,
       [userId],
     )
-    const ownedBullets = new Set(existingBullets.map((r) => Number(r.id)))
+    const ownedBullets = new Map<number, number>(
+      existingBullets.map((r) => [Number(r.id), Number(r.experience_id)]),
+    )
 
     const keepExp = new Set<number>()
 
@@ -594,10 +656,10 @@ export async function replaceExperiences(
       if (item.id !== undefined && ownedExp.has(item.id)) {
         await conn.execute(
           `UPDATE experiences SET
-             org = ?, role = ?, start_text = ?, end_text = ?,
+             kind = ?, org = ?, role = ?, start_text = ?, end_text = ?,
              tech_stack = ?, link = ?, url = ?, sort = ?
            WHERE id = ? AND user_id = ?`,
-          [...values, item.id, userId],
+          [kind, ...values, item.id, userId],
         )
         return item.id
       }
@@ -615,7 +677,7 @@ export async function replaceExperiences(
     const writeBullets = async (experienceId: number, highlights: Highlight[]) => {
       const keepBullet = new Set<number>()
       for (const [i, h] of highlights.entries()) {
-        if (h.id !== undefined && ownedBullets.has(h.id)) {
+        if (h.id !== undefined && ownedBullets.get(h.id) === experienceId) {
           await conn.execute(
             `UPDATE experience_bullets SET label = ?, content = ?, sort = ?
               WHERE id = ? AND experience_id = ?`,
@@ -721,6 +783,16 @@ export function validateResume(input: unknown): ResumeData {
               value: item.value === undefined ? '' : requireString(item.value, `extras[${i}].value`),
             }
           }),
+        }),
+    // 不带 sections 也原样保留（老前端 / 老草稿不认识它）
+    ...(o.sections === undefined
+      ? {}
+      : {
+          sections: requireArray(o.sections, 'sections')
+            .map((k, i) => requireString(k, `sections[${i}]`))
+            .filter((k): k is ResumeSection =>
+              (RESUME_SECTIONS as readonly string[]).includes(k),
+            ),
         }),
     education: {
       school: requireString(education.school, 'education.school'),
