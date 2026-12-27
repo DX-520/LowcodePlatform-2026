@@ -160,7 +160,7 @@ const DefaultTemplate = ({ data, typo }: Props) => {
               )}
               {job.highlights.map((h, j) => (
                 <p key={j} data-cut={`job:${i}:${j}`} style={{ margin: `${gap}px 0` }}>
-                  <strong>{h.label}：</strong>
+                  {h.label && <strong>{h.label}：</strong>}
                   {h.content}
                 </p>
               ))}
@@ -204,7 +204,7 @@ const DefaultTemplate = ({ data, typo }: Props) => {
               )}
               {project.highlights.map((h, j) => (
                 <p key={j} data-cut={`project:${i}:${j}`} style={{ margin: `${gap}px 0` }}>
-                  <strong>{h.label}：</strong>
+                  {h.label && <strong>{h.label}：</strong>}
                   {h.content}
                 </p>
               ))}

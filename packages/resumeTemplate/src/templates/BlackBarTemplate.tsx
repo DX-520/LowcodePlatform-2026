@@ -170,7 +170,7 @@ const BlackBarTemplate = ({ data, typo }: TemplateProps) => {
               )}
               {job.highlights.map((h, j) => (
                 <p key={j} data-cut={`job:${i}:${j}`} style={{ margin: `${gap}px 0` }}>
-                  <strong>{h.label}：</strong>
+                  {h.label && <strong>{h.label}：</strong>}
                   {h.content}
                 </p>
               ))}
@@ -220,7 +220,7 @@ const BlackBarTemplate = ({ data, typo }: TemplateProps) => {
                   data-cut={`project:${i}:${j}`}
                   style={{ margin: `${gap}px 0` }}
                 >
-                  <strong>{h.label}：</strong>
+                  {h.label && <strong>{h.label}：</strong>}
                   {h.content}
                 </p>
               ))}

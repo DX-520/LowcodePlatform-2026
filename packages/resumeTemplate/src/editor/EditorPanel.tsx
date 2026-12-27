@@ -49,6 +49,8 @@ type Props = {
   bankLoading?: boolean
   /** 按岗位生成 */
   onOpenGenerate: () => void
+  /** 打开「导入旧简历」弹窗：拖入文件或粘贴文字，自动识别并填入 */
+  onOpenImport: () => void
   /** 有没保存的改动 */
   dirty: boolean
   /** 收起左侧编辑面板，让预览占满整屏 */
@@ -203,6 +205,7 @@ const EditorPanel = ({
   bankStatus,
   bankLoading = false,
   onOpenGenerate,
+  onOpenImport,
   dirty,
   onCollapse,
 }: Props) => {
@@ -488,40 +491,73 @@ const EditorPanel = ({
               </button>
             </div>
 
-            <button
-              onClick={openBank}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: 0,
-                border: 'none',
-                background: 'none',
-                fontSize: 12,
-                color: '#6b7280',
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-              }}
-            >
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                <ellipse
-                  cx="6"
-                  cy="3"
-                  rx="4"
-                  ry="1.6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1"
-                />
-                <path
-                  d="M2 3v3c0 .9 1.8 1.6 4 1.6s4-.7 4-1.6V3M2 6v3c0 .9 1.8 1.6 4 1.6s4-.7 4-1.6V6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1"
-                />
-              </svg>
-              经历库
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <button
+                onClick={onOpenImport}
+                title="拖入旧简历或粘贴文字，自动识别并填入"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: 0,
+                  border: 'none',
+                  background: 'none',
+                  fontSize: 12,
+                  color: '#6b7280',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true">
+                  <path
+                    d="M7 9V2.5M4.5 4.8 7 2.3l2.5 2.5M2.5 9.5v1.2a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V9.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                导入旧简历
+              </button>
+
+              <button
+                onClick={openBank}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: 0,
+                  border: 'none',
+                  background: 'none',
+                  fontSize: 12,
+                  color: '#6b7280',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                  <ellipse
+                    cx="6"
+                    cy="3"
+                    rx="4"
+                    ry="1.6"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                  <path
+                    d="M2 3v3c0 .9 1.8 1.6 4 1.6s4-.7 4-1.6V3M2 6v3c0 .9 1.8 1.6 4 1.6s4-.7 4-1.6V6"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                </svg>
+                经历库
+              </button>
+            </div>
           </div>
 
           {page === 'content' && (
@@ -729,6 +765,7 @@ const EditorPanel = ({
                 templateId={templateId}
                 onTemplateChange={onTemplateChange}
                 onOpenGenerate={onOpenGenerate}
+                onOpenImport={onOpenImport}
                 versions={versions}
                 currentId={currentId}
                 onSwitchVersion={onSwitchVersion}

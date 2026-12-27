@@ -18,6 +18,7 @@ type Props = {
   templateId: string
   onTemplateChange: (id: string) => void
   onOpenGenerate: () => void
+  onOpenImport: () => void
   versions: ResumeSummary[]
   currentId: number | null
   onSwitchVersion: (id: number) => void
@@ -103,6 +104,7 @@ const FeaturesPanel = ({
   templateId,
   onTemplateChange,
   onOpenGenerate,
+  onOpenImport,
   versions,
   currentId,
   onSwitchVersion,
@@ -188,6 +190,43 @@ const FeaturesPanel = ({
               </button>
             )
           })}
+        </div>
+      </div>
+
+      {/* 导入旧简历 */}
+      <div style={sectionStyle}>
+        <div style={sectionLabel}>导入旧简历</div>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            border: '1px solid #ececec',
+            borderRadius: 10,
+            padding: '10px 12px',
+          }}
+        >
+          <span style={{ fontSize: 11, color: '#8a8a8a', lineHeight: 1.6 }}>
+            拖入 PDF / Word，或粘贴文字，自动识别并填入
+          </span>
+          <button
+            onClick={onOpenImport}
+            style={{
+              flexShrink: 0,
+              padding: '4px 12px',
+              fontSize: 11,
+              lineHeight: '18px',
+              border: '1px solid #111',
+              borderRadius: 999,
+              background: '#fff',
+              color: '#111',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
+          >
+            导入
+          </button>
         </div>
       </div>
 

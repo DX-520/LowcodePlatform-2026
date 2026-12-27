@@ -4,6 +4,8 @@ import PaperPreview from './components/PaperPreview'
 import MobileShell from './mobile/MobileShell'
 import AuthDialog from './components/AuthDialog'
 import GenerateDialog from './components/GenerateDialog'
+import ImportDialog from './components/ImportDialog'
+import type { ResumeData } from './data/types'
 import { useAuth } from './hooks/useAuth'
 import { useResumeStore } from './data/useResumeStore'
 import { useExperienceBank } from './data/useExperienceBank'
@@ -36,6 +38,11 @@ function App() {
   const [status, setStatus] = useState('')
   const [authOpen, setAuthOpen] = useState(false)
   const [generateOpen, setGenerateOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  /** 全局拖进来的旧简历文件；有值时弹窗打开后直接开始识别 */
+  const [importFile, setImportFile] = useState<File | null>(null)
+  /** 正拖着文件悬在窗口上（还没松手）— 显示「松开导入」遮罩 */
+  const [fileDragOver, setFileDragOver] = useState(false)
   const [bankSaving, setBankSaving] = useState(false)
   const [bankStatus, setBankStatus] = useState('')
 
@@ -75,6 +82,73 @@ function App() {
       setBankSaving(false)
     }
   }
+
+  // 旧简历导入：先把识别结果写入（立刻预览），再保存；返回一句结果给弹窗显示
+  const handleImportApply = async (next: ResumeData, message: string): Promise<string> => {
+    setData(next)
+    try {
+      const saved = await store.save(next)
+      setStatus(`${message}（${saved}）`)
+      return saved
+    } catch (err) {
+      const failed = `保存失败：${(err as Error).message}`
+      setStatus(`${message}，但${failed}`)
+      return failed
+    }
+  }
+
+  const openImport = () => {
+    setImportFile(null)
+    setImportOpen(true)
+  }
+
+  // 拖旧简历文件到窗口任意位置 → 松手直接识别。拖进弹窗自己的拖放区不算（那里单独处理）
+  useEffect(() => {
+    let depth = 0
+    const hasFiles = (e: DragEvent) =>
+      !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')
+    const insideDialog = (e: DragEvent) => {
+      const t = e.target
+      return t instanceof Element && !!t.closest('[data-import-dialog]')
+    }
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e) || insideDialog(e)) return
+      e.preventDefault()
+      depth += 1
+      setFileDragOver(true)
+    }
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e) || insideDialog(e)) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+    }
+    const onLeave = (e: DragEvent) => {
+      if (!hasFiles(e) || insideDialog(e)) return
+      depth = Math.max(0, depth - 1)
+      if (depth === 0) setFileDragOver(false)
+    }
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e) || insideDialog(e)) return
+      e.preventDefault()
+      depth = 0
+      setFileDragOver(false)
+      const file = e.dataTransfer?.files?.[0]
+      if (file) {
+        setImportFile(file)
+        setImportOpen(true)
+      }
+    }
+    window.addEventListener('dragenter', onEnter)
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('dragleave', onLeave)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragenter', onEnter)
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('dragleave', onLeave)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
 
   // 有未保存改动时，关闭/刷新页面前让浏览器提醒一下
   const hasUnsaved = store.dirty || bankStore.dirty
@@ -134,6 +208,7 @@ function App() {
     onLogout: handleLogout,
     guestDraftWaiting: store.guestDraftWaiting,
     onImportGuest: handleImportGuest,
+    onOpenImport: openImport,
   }
 
   return (
@@ -163,7 +238,9 @@ function App() {
       ) : (
         <>
           {/* 收起时宽度过渡到 0，面板保持挂载（表单状态/滚动位置不丢） */}
+          {/* no-print 必须加在这层壳上：里面还撑着 100vh，只隐藏 EditorPanel 会在打印时留下整页空白 */}
           <div
+            className="no-print"
             style={{
               width: sidebarCollapsed ? 0 : PANEL,
               flexShrink: 0,
@@ -242,6 +319,50 @@ function App() {
           )}
         </>
       )}
+
+      {fileDragOver && (
+        <div
+          className="no-print"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 90,
+            background: 'rgba(17, 24, 39, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <div
+            style={{
+              padding: '28px 38px',
+              background: '#fff',
+              borderRadius: 14,
+              textAlign: 'center',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.3)',
+            }}
+          >
+            <div style={{ fontSize: 16, fontWeight: 600, color: '#111' }}>
+              松开鼠标，导入旧简历
+            </div>
+            <div style={{ marginTop: 6, fontSize: 12, color: '#6b7280' }}>
+              支持 PDF / Word(.docx) / TXT / Markdown，识别后自动填入
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ImportDialog
+        open={importOpen}
+        resume={data}
+        initialFile={importFile}
+        onClose={() => {
+          setImportOpen(false)
+          setImportFile(null)
+        }}
+        onApply={handleImportApply}
+      />
 
       {authOpen && (
         <AuthDialog

@@ -57,6 +57,8 @@ type Props = {
   bankSaving: boolean
   bankStatus: string
   bankLoading: boolean
+  /** 打开「导入旧简历」弹窗 */
+  onOpenImport: () => void
 }
 
 /** 底栏左右两段的"分段开关" */
@@ -431,6 +433,17 @@ const MobileShell = (p: Props) => {
               }}
             >
               {moduleOpen ? '收起模块' : '＋ 模块'}
+            </button>
+            <button
+              onClick={p.onOpenImport}
+              style={{
+                ...tabBtn(false),
+                background: '#fff',
+                border: '1px dashed #d1d5db',
+                color: '#6b7280',
+              }}
+            >
+              导入旧简历
             </button>
           </div>
 
