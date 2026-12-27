@@ -183,9 +183,26 @@ export function invertDarkBlocks(canvas: HTMLCanvasElement): void {
       if (x < rowMin[r]) rowMin[r] = x
       if (x > rowMax[r]) rowMax[r] = x
     }
+    // 很多模板的栏目标题条是一条深色胶囊 + 一根通栏细分隔线，两者在二值图上会连成一块。
+    // 逐行看跨度：某一行突然横跨大半页、而整体中位跨度远小于它，这行其实是分隔线，
+    // 直接涂白（分隔线本来就不该进 OCR），不要跟着翻色，免得翻出一条通栏黑带影响旁边文字。
+    const spans: number[] = []
+    for (let r = 0; r < rows; r++) if (rowMax[r] >= 0) spans.push(rowMax[r] - rowMin[r] + 1)
+    spans.sort((a, b) => a - b)
+    const medianSpan = spans.length > 0 ? spans[spans.length >> 1] : 0
     for (let r = 0; r < rows; r++) {
       if (rowMax[r] < 0) continue
       const base = (minY + r) * W
+      const span = rowMax[r] - rowMin[r] + 1
+      if (span > W * 0.7 && span > medianSpan * 3) {
+        for (let x = rowMin[r]; x <= rowMax[r]; x++) {
+          const p = (base + x) * 4
+          data[p] = 255
+          data[p + 1] = 255
+          data[p + 2] = 255
+        }
+        continue
+      }
       for (let x = rowMin[r]; x <= rowMax[r]; x++) {
         const p = (base + x) * 4
         data[p] = 255 - data[p]

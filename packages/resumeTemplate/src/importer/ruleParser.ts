@@ -337,7 +337,7 @@ const DATE_RANGE_RE = new RegExp(
 )
 const SINGLE_DATE_RE = /(\d{4})\s*(?:[.\-/年]\s*(\d{1,2})\s*月?)?/
 
-/** 仅用于匹配前统一字形：全角数字 / 标点、OCR 把小数点认成逗号（1:1 替换，不改变长度与下标） */
+/** 仅用于匹配前统一字形：全角数字 / 标点、OCR 把小数点认成逗号 / 顿号 / 冒号 / 圆点（1:1 替换，不改变长度与下标） */
 const toMatchForm = (line: string): string =>
   line
     .replace(/[\uff10-\uff19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
@@ -345,7 +345,8 @@ const toMatchForm = (line: string): string =>
     .replace(/／/g, '/')
     .replace(/－/g, '-')
     .replace(/～/g, '~')
-    .replace(/(?<=\d)[,，](?=\d)/g, '.')
+    .replace(/﹣/g, '-')
+    .replace(/(?<=\d)[,，、。·•:：;；](?=\d)/g, '.')
 
 export const normalizeDateValue = (raw: string): string => {
   const s = raw.replace(/\s+/g, '')
@@ -466,8 +467,8 @@ const ORG_HINT_RE = /(公司|集团|科技|网络|信息|技术|银行|医院|�
 
 const splitHeaderTokens = (rest: string): string[] => {
   const cleaned = rest
-    .replace(/^[\s|｜·•/／,，;；\-–—]+/, '')
-    .replace(/[\s|｜·•/／,，;；\-–—]+$/, '')
+    .replace(/^[\s|｜·•/／,，;；_~=*\-–—]+/, '')
+    .replace(/[\s|｜·•/／,，;；_~=*\-–—]+$/, '')
     .trim()
   if (!cleaned) return []
   let tokens = cleaned
@@ -477,9 +478,13 @@ const splitHeaderTokens = (rest: string): string[] => {
     .filter((t) => t && !/^[_~=*\-—–.·•…]+$/.test(t))
   // 只剩一个 token 时再用单个空格拆：中文公司名一般没有空格，英文公司名 / "公司 岗位" 会有
   if (tokens.length === 1 && /\s/.test(tokens[0])) {
-    const ws = tokens[0].split(/\s+/).filter((t) => t && !/^[_~=*\-—–.·•…]+$/.test(t))
-    const looksLikeShift = ws.length >= 2 && ws.length <= 5 && ws.some((t) => ROLE_KEYWORD_RE.test(t))
-    if (looksLikeShift) tokens = ws
+    const ws = tokens[0].split(/\s+/).filter(Boolean)
+    const meaningful = ws.filter((t) => t && !/^[_~=*\-—–.·•…]+$/.test(t))
+    const looksLikeShift =
+      meaningful.length >= 2 && meaningful.length <= 5 && meaningful.some((t) => ROLE_KEYWORD_RE.test(t))
+    // 拆出来的符号碎片（_"、"—"）直接丢掉；正常抬头（≥2 个有意义的词）才替换原 token
+    if (looksLikeShift) tokens = meaningful
+    else if (meaningful.length === 1 && meaningful.length < ws.length) tokens = meaningful
   }
   return tokens
 }
@@ -555,10 +560,18 @@ const repairOcrDatePrefix = (norm: string): string => {
   return fixed + norm.slice(prefix.length)
 }
 
+// 放宽版：OCR 偶尔会把区间里的连接符整个认没（"2026.06 2026.09"）或认成别的杂符，
+// 允许两段日期之间夹 1~10 个非汉字 / 非字母符号。仅在严格版失败后使用。
+const DATE_RANGE_LOOSE_RE = new RegExp(
+  `(${DATE_RANGE_SRC})[^\\u4e00-\\u9fffA-Za-z0-9]{1,10}(${DATE_RANGE_SRC}|至今|现在|目前|今)`,
+)
+
 const findDateRange = (line: string): { start: string; end: string; rest: string } | null => {
   const norm = toMatchForm(line)
+  const repaired = repairOcrDatePrefix(norm)
   let m = norm.match(DATE_RANGE_RE)
-  if (!m) m = repairOcrDatePrefix(norm).match(DATE_RANGE_RE)
+  if (!m) m = repaired.match(DATE_RANGE_RE)
+  if (!m) m = repaired.match(DATE_RANGE_LOOSE_RE)
   if (!m) return null
   const start = normalizeDateValue(m[1])
   const end = normalizeDateValue(m[2])
@@ -592,21 +605,39 @@ const HEADER_VERB_START_RE =
 /** 返回清理后的抬头文本；不像抬头返回 null */
 const undatedHeaderText = (raw: string): string | null => {
   const { text, bullet } = stripBullet(raw.trim())
-  if (bullet || !text) return null
+  if (!text) return null
   if (text.length < 3 || text.length > 60) return null
-  // 先剥掉开头那段「坏了 / 被 OCR 认花的日期」与首尾装饰符号再判断，否则 2026.O1 这种残日期会把抬头误杀
-  const body = text
-    .replace(/^[\s\d０-９OoIl|.,，、;；:：'"“”‘’~～\-–—·•至到年月日/?!！？_*#%^&$@+=]+/, '')
-    .replace(/^[\s|｜·•\-–—]+|[\s|｜·•\-–—]+$/g, '')
-  if (body.length < 3) return null
-  if (/[，,。.;；:：!?！？]/.test(body)) return null
-  if (HEADER_VERB_START_RE.test(body)) return null
-  if (ENTRY_HEADER_TAIL_RE.test(body)) return body
-  // 「某某有限公司 前端开发」这种岗位词不在结尾的抬头
-  const orgRole =
-    /(?:有限责任公司|股份有限公司|有限公司|公司|集团|工作室|实验室)/.test(body) &&
-    /(实习|开发|设计|运营|测试|产品|前端|后端|全栈|算法)/.test(body)
-  return orgRole ? body : null
+
+  const judge = (candidate: string): string | null => {
+    // 剥掉开头那段「坏了 / 被 OCR 认花的日期」与首尾装饰符号，否则 2026.O1 这种残日期会把抬头误杀
+    const body = candidate
+      .replace(/^[\s\d０-９OoIl|.,，、;；:：'"“”‘’~～\-–—·•至到年月日/?!！？_*#%^&$@+=]+/, '')
+      .replace(/^[\s|｜·•\-–—]+|[\s|｜·•\-–—]+$/g, '')
+    if (body.length < 3) return null
+    if (/[，,。.;；:：!?！？]/.test(body)) return null
+    if (HEADER_VERB_START_RE.test(body)) return null
+    // 开头是「— / - / · 」这类碎符号（日期被 OCR 认没后留下的）：只有明确是「单位 + 岗位」两段时才认
+    if (bullet) {
+      const twoParts = /[\s·•|｜]/.test(body) && ENTRY_HEADER_TAIL_RE.test(body)
+      return twoParts ? body : null
+    }
+    if (ENTRY_HEADER_TAIL_RE.test(body)) return body
+    // 「某某有限公司 前端开发」这种岗位词不在结尾的抬头
+    const orgRole =
+      /(?:有限责任公司|股份有限公司|有限公司|公司|集团|工作室|实验室)/.test(body) &&
+      /(实习|开发|设计|运营|测试|产品|前端|后端|全栈|算法)/.test(body)
+    return orgRole ? body : null
+  }
+
+  const first = judge(text)
+  if (first) return first
+  // 日期整段被 OCR 认成杂符（"=e 0 000 , 中科星图 前端开发实习生"）：从第一个汉字开始再试一次
+  const cjk = text.search(/[\u4e00-\u9fff]/)
+  if (cjk > 2) {
+    const fromCjk = text.slice(cjk).replace(/[\s|｜·•\-–—]+$/g, '')
+    if (fromCjk !== text) return judge(fromCjk)
+  }
+  return null
 }
 
 const collectEntries = (lines: string[]): RawEntry[] => {
