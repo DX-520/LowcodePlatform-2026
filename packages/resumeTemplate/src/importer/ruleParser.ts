@@ -329,9 +329,9 @@ const DEGREE_RE = /^(本科|硕士|研究生|博士|大专|专科|学士|高中|
 // 时间写法：2026.06 / 2026.6 / 2026-06 / 2026/06 / 2026年6月 / 2026.06.30 / 2026年6月30日 / 2026年
 const DATE_RANGE_SRC =
   '(?:\\d{4}\\s*(?:年\\s*(?:\\d{1,2}\\s*月(?:\\s*\\d{1,2}\\s*日)?)?|[.\\-/]\\s*\\d{1,2}(?:\\s*[.\\-/]\\s*\\d{1,2}\\s*日?)?))'
-// 区间连接符：- – — ~ ～ 至 到 ——，以及 OCR 常把横线认成的「一」
+// 区间连接符：- – — ~ ～ 至 到 —— 以及 OCR 常认错的 − ‐ ‑ ‒ ― 和「一」
 const DATE_RANGE_RE = new RegExp(
-  `(${DATE_RANGE_SRC})\\s*(?:-|–|—|~|～|至|到|——|一)\\s*(${DATE_RANGE_SRC}|至今|现在|目前|今)`,
+  `(${DATE_RANGE_SRC})\\s*(?:-|–|—|−|‐|‑|‒|―|~|～|至|到|——|一)\\s*(${DATE_RANGE_SRC}|至今|现在|目前|今)`,
 )
 const SINGLE_DATE_RE = /(\d{4})\s*(?:[.\-/年]\s*(\d{1,2})\s*月?)?/
 
@@ -575,13 +575,24 @@ const joinSplitDateLines = (lines: string[]): string[] => {
 const ENTRY_HEADER_TAIL_RE = /(实习生|工程师|开发者|设计师|经理|主管|助理|专员|架构师|研究员|负责人)$/
 const HEADER_VERB_START_RE =
   /^(负责|参与|担任|协助|使用|基于|独立|完成|配合|通过|进行|实现|主导|编写|开发|设计|维护|搭建|优化|对接|支持|跟进|管理|统筹|组织|策划|撰写|输出)/
-const looksLikeUndatedHeader = (raw: string): boolean => {
+/** 返回清理后的抬头文本；不像抬头返回 null */
+const undatedHeaderText = (raw: string): string | null => {
   const { text, bullet } = stripBullet(raw.trim())
-  if (bullet || !text) return false
-  if (text.length < 3 || text.length > 40) return false
-  if (/[，,。.;；:：!?！？]/.test(text)) return false
-  if (HEADER_VERB_START_RE.test(text)) return false
-  return ENTRY_HEADER_TAIL_RE.test(text)
+  if (bullet || !text) return null
+  if (text.length < 3 || text.length > 60) return null
+  // 先剥掉开头那段「坏了 / 被 OCR 认花的日期」与首尾装饰符号再判断，否则 2026.O1 这种残日期会把抬头误杀
+  const body = text
+    .replace(/^[\s\d０-９OoIl|.,，、;；:：'"“”‘’~～\-–—·•至到年月日/]+/, '')
+    .replace(/^[\s|｜·•\-–—]+|[\s|｜·•\-–—]+$/g, '')
+  if (body.length < 3) return null
+  if (/[，,。.;；:：!?！？]/.test(body)) return null
+  if (HEADER_VERB_START_RE.test(body)) return null
+  if (ENTRY_HEADER_TAIL_RE.test(body)) return body
+  // 「某某有限公司 前端开发」这种岗位词不在结尾的抬头
+  const orgRole =
+    /(?:有限责任公司|股份有限公司|有限公司|公司|集团|工作室|实验室)/.test(body) &&
+    /(实习|开发|设计|运营|测试|产品|前端|后端|全栈|算法)/.test(body)
+  return orgRole ? body : null
 }
 
 const collectEntries = (lines: string[]): RawEntry[] => {
@@ -597,12 +608,15 @@ const collectEntries = (lines: string[]): RawEntry[] => {
       entries.push(current)
       continue
     }
-    // 已经有带日期的条目、又冒出一行像抬头的「单位 + 岗位」（没写日期 / 日期被 OCR 丢了），
+    // 已经有带日期的条目、又冒出一行像抬头的「单位 + 岗位」（没写日期 / 日期被 OCR 认花了），
     // 就把它当成新的一段，而不是当成上一段的要点
-    if (current && current.lines.length > 0 && looksLikeUndatedHeader(line)) {
-      current = { header: line, start: '', end: '', lines: [] }
-      entries.push(current)
-      continue
+    if (current && current.lines.length > 0) {
+      const header = undatedHeaderText(line)
+      if (header) {
+        current = { header, start: '', end: '', lines: [] }
+        entries.push(current)
+        continue
+      }
     }
     if (current) current.lines.push(line)
   }
@@ -775,11 +789,13 @@ const splitSkillParts = (line: string): string[] => {
   return segs.slice(1).every(labeled) ? segs : [line]
 }
 
+const JUNK_LINE_RE = /^(?:[\s_\-–—~=*·•.。,，、;；:：'"“”‘’]+|一)$/
+
 const parseSkills = (lines: string[]): Skill[] => {
   const out: Skill[] = []
   for (const raw of lines) {
     const { text } = stripBullet(raw.trim())
-    if (!text) continue
+    if (!text || JUNK_LINE_RE.test(text)) continue
     for (const part of splitSkillParts(text)) {
       const m = part.match(/^([^:：]{1,10})\s*[:：]\s*(.+)$/)
       if (m) {

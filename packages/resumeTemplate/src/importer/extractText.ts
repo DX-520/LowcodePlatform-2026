@@ -288,7 +288,9 @@ async function renderPdfPageToCanvas(
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(viewport.width))
   canvas.height = Math.max(1, Math.round(viewport.height))
-  const ctx = canvas.getContext('2d')
+  // willReadFrequently：让浏览器用 CPU 栅格化这张 canvas——不同显卡 / 有无 GPU 渲染出来的
+  // 抗锯齿像素会略有差别，OCR 结果就会飘；统一走软件栅格后每次识别更稳定，顺带省掉 GPU 回读
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (ctx) {
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
