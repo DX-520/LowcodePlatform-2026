@@ -107,6 +107,8 @@ const stripHeadingDecor = (line: string): string =>
     .trim()
     .replace(/^#{1,6}\s*/, '')
     .replace(/^[\s■□◆◇●○▪▫▸▹★☆※✦✧❖➤➢·•\-—=*>|｜“”"'‘’]+/, '')
+    // OCR 会把上一段的行尾标点带到标题前面（「, 项目经历」「。项目经历」）
+    .replace(/^[,，、。;；~_\s]+/, '')
     .replace(/^[（(]?\s*[一二三四五六七八九十]{1,3}\s*[)）]?\s*[、.．:：]\s*/, '')
     .replace(/^[（(]?\s*\d{1,2}\s*[)）]?\s*[、.．:：]\s*/, '')
     .replace(/[【\[「『《]([^】\]」』》]+)[】\]」』》]/g, '$1')
@@ -475,7 +477,7 @@ const splitHeaderTokens = (rest: string): string[] => {
     .filter((t) => t && !/^[_~=*\-—–.·•…]+$/.test(t))
   // 只剩一个 token 时再用单个空格拆：中文公司名一般没有空格，英文公司名 / "公司 岗位" 会有
   if (tokens.length === 1 && /\s/.test(tokens[0])) {
-    const ws = tokens[0].split(/\s+/).filter(Boolean)
+    const ws = tokens[0].split(/\s+/).filter((t) => t && !/^[_~=*\-—–.·•…]+$/.test(t))
     const looksLikeShift = ws.length >= 2 && ws.length <= 5 && ws.some((t) => ROLE_KEYWORD_RE.test(t))
     if (looksLikeShift) tokens = ws
   }
@@ -542,9 +544,21 @@ const classifyHeader = (rest: string): { org: string; role: string } => {
 
 type RawEntry = { header: string; start: string; end: string; lines: string[] }
 
+/**
+ * OCR 会把日期里的数字认成相近字母（"2O26.09" 的 O、"2O26.Ol" 的 l、竖线）。
+ * 只在行首「中文出现之前的日期区」做 1:1 替换，长度不变，匹配到的下标可直接回切原行。
+ */
+const repairOcrDatePrefix = (norm: string): string => {
+  const m = norm.match(/^[^\u4e00-\u9fff]*/)
+  const prefix = m ? m[0] : ''
+  const fixed = prefix.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1')
+  return fixed + norm.slice(prefix.length)
+}
+
 const findDateRange = (line: string): { start: string; end: string; rest: string } | null => {
   const norm = toMatchForm(line)
-  const m = norm.match(DATE_RANGE_RE)
+  let m = norm.match(DATE_RANGE_RE)
+  if (!m) m = repairOcrDatePrefix(norm).match(DATE_RANGE_RE)
   if (!m) return null
   const start = normalizeDateValue(m[1])
   const end = normalizeDateValue(m[2])
@@ -582,7 +596,7 @@ const undatedHeaderText = (raw: string): string | null => {
   if (text.length < 3 || text.length > 60) return null
   // 先剥掉开头那段「坏了 / 被 OCR 认花的日期」与首尾装饰符号再判断，否则 2026.O1 这种残日期会把抬头误杀
   const body = text
-    .replace(/^[\s\d０-９OoIl|.,，、;；:：'"“”‘’~～\-–—·•至到年月日/]+/, '')
+    .replace(/^[\s\d０-９OoIl|.,，、;；:：'"“”‘’~～\-–—·•至到年月日/?!！？_*#%^&$@+=]+/, '')
     .replace(/^[\s|｜·•\-–—]+|[\s|｜·•\-–—]+$/g, '')
   if (body.length < 3) return null
   if (/[，,。.;；:：!?！？]/.test(body)) return null
@@ -611,6 +625,16 @@ const collectEntries = (lines: string[]): RawEntry[] => {
     // 已经有带日期的条目、又冒出一行像抬头的「单位 + 岗位」（没写日期 / 日期被 OCR 认花了），
     // 就把它当成新的一段，而不是当成上一段的要点
     if (current && current.lines.length > 0) {
+      const header = undatedHeaderText(line)
+      if (header) {
+        current = { header, start: '', end: '', lines: [] }
+        entries.push(current)
+        continue
+      }
+    }
+    // 板块里的第一条：日期行整行认不出来、但这一行本身就是「单位 + 岗位」抬头，
+    // 也要开一条（否则这段内容会在 current 为 null 时被整段丢掉）
+    if (!current) {
       const header = undatedHeaderText(line)
       if (header) {
         current = { header, start: '', end: '', lines: [] }
