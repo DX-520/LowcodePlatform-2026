@@ -551,14 +551,13 @@ type RawEntry = { header: string; start: string; end: string; lines: string[] }
 
 /**
  * OCR 会把日期里的数字认成相近字母（"2O26.09" 的 O、"2O26.Ol" 的 l、竖线）。
- * 只在行首「中文出现之前的日期区」做 1:1 替换，长度不变，匹配到的下标可直接回切原行。
+ * 只替换紧挨着数字 / 日期分隔符的 O o I l |（1:1 替换，长度不变，匹配到的下标可直接回切原行），
+ * 不再只看「第一个汉字之前」—— "2026.06 一 2026.O9" 这种用「一」当连接符时后半段也要能修。
  */
-const repairOcrDatePrefix = (norm: string): string => {
-  const m = norm.match(/^[^\u4e00-\u9fff]*/)
-  const prefix = m ? m[0] : ''
-  const fixed = prefix.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1')
-  return fixed + norm.slice(prefix.length)
-}
+const repairOcrDateDigits = (norm: string): string =>
+  norm
+    .replace(/(?<=\d)[Oo](?=\d)|(?<=\d)[Oo](?=[.\-/年月\s])|(?<=[.\-/年月\s])[Oo](?=\d)/g, '0')
+    .replace(/(?<=\d)[Il|](?=\d)|(?<=\d)[Il|](?=[.\-/年月\s])|(?<=[.\-/年月\s])[Il|](?=\d)/g, '1')
 
 // 放宽版：OCR 偶尔会把区间里的连接符整个认没（"2026.06 2026.09"）或认成别的杂符，
 // 允许两段日期之间夹 1~10 个非汉字 / 非字母符号。仅在严格版失败后使用。
@@ -568,7 +567,7 @@ const DATE_RANGE_LOOSE_RE = new RegExp(
 
 const findDateRange = (line: string): { start: string; end: string; rest: string } | null => {
   const norm = toMatchForm(line)
-  const repaired = repairOcrDatePrefix(norm)
+  const repaired = repairOcrDateDigits(norm)
   let m = norm.match(DATE_RANGE_RE)
   if (!m) m = repaired.match(DATE_RANGE_RE)
   if (!m) m = repaired.match(DATE_RANGE_LOOSE_RE)

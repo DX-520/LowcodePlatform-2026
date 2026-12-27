@@ -190,19 +190,43 @@ export function invertDarkBlocks(canvas: HTMLCanvasElement): void {
     for (let r = 0; r < rows; r++) if (rowMax[r] >= 0) spans.push(rowMax[r] - rowMin[r] + 1)
     spans.sort((a, b) => a - b)
     const medianSpan = spans.length > 0 ? spans[spans.length >> 1] : 0
+    // 只有连续一小段（薄）的通栏行才是分隔线，整段涂白不翻色；
+    // 要是连成一大片的通栏区域（比如横跨整页的标题条 / 胶囊被误合并），照常翻色，不能把它抹掉。
+    const thinLimit = Math.max(4, Math.round(H * 0.006))
+    const wide: boolean[] = new Array(rows).fill(false)
     for (let r = 0; r < rows; r++) {
       if (rowMax[r] < 0) continue
-      const base = (minY + r) * W
       const span = rowMax[r] - rowMin[r] + 1
-      if (span > W * 0.7 && span > medianSpan * 3) {
-        for (let x = rowMin[r]; x <= rowMax[r]; x++) {
-          const p = (base + x) * 4
-          data[p] = 255
-          data[p + 1] = 255
-          data[p + 2] = 255
-        }
+      wide[r] = span > W * 0.7 && span > medianSpan * 3
+    }
+    for (let r = 0; r < rows; ) {
+      if (!wide[r]) {
+        r++
         continue
       }
+      let end = r
+      while (end < rows && wide[end]) end++
+      const isThinLine = end - r <= thinLimit
+      for (let k = r; k < end; k++) {
+        const base = (minY + k) * W
+        for (let x = rowMin[k]; x <= rowMax[k]; x++) {
+          const p = (base + x) * 4
+          if (isThinLine) {
+            data[p] = 255
+            data[p + 1] = 255
+            data[p + 2] = 255
+          } else {
+            data[p] = 255 - data[p]
+            data[p + 1] = 255 - data[p + 1]
+            data[p + 2] = 255 - data[p + 2]
+          }
+        }
+      }
+      r = end
+    }
+    for (let r = 0; r < rows; r++) {
+      if (rowMax[r] < 0 || wide[r]) continue
+      const base = (minY + r) * W
       for (let x = rowMin[r]; x <= rowMax[r]; x++) {
         const p = (base + x) * 4
         data[p] = 255 - data[p]
@@ -239,6 +263,17 @@ function collectOcrLines(data: OcrPageData): OcrLine[] {
 /** 一眼就是新条目的行：要点符号开头、短「标签：」开头、日期开头 */
 const NEW_ITEM_RE =
   /^(?:[·•●○▪▫◆◇■□▸▹►➢➤✓✔★☆※❖*\-–—]\s*|\d{1,2}\s*[.、)）]\s*|\d{4}\s*[.\-/年]|[^:：]{1,10}[:：])/
+
+/**
+ * OCR 把日期里的数字认成相近字母（2O26.O6 / 2O26.Ol / 2O26.O9）时，行首也要算「日期开头」，
+ * 否则这种日期行会被当成上一句折行的尾巴拼到别的板块最后一行后面（日期就跟着丢了）。
+ */
+const MANGLED_DATE_HEAD_RE = /^\d{4}\s*[.\-/年]|^\d{1,2}\s*[.\-/年]\s*\d{1,2}\s*[-–—~～至到]/
+const looksLikeDateHead = (text: string): boolean => {
+  const s = text.trim().replace(/^[^0-9A-Za-z\u4e00-\u9fff]+/, '')
+  const fixed = s.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1')
+  return MANGLED_DATE_HEAD_RE.test(fixed)
+}
 /** 句末不该被当成「话没说完」的收尾（含右括号 / 引号） */
 const LINE_END_STOP_RE = /[。.;；!！?？:：,，、)）\]】」』"”]$/
 
@@ -275,6 +310,7 @@ export function stitchWrappedLines(lines: OcrLine[], canvasWidth: number): strin
       prev.x1 >= rightEdge - rightTol &&
       !LINE_END_STOP_RE.test(prevText) &&
       !NEW_ITEM_RE.test(text) &&
+      !looksLikeDateHead(text) &&
       !detectHeading(prevText) &&
       !detectHeading(text) &&
       line.y0 - prev.y1 <= lineHeight * 1.15 &&
