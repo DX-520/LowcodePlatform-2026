@@ -88,7 +88,7 @@ const SECTION_ALIASES: Array<{ key: RuleSectionKey; names: string[] }> = [
   },
   {
     key: 'jobs',
-    names: ['实习经历', '工作经历', '工作经验', '实习经验', '工作履历', '职业经历', '工作及实习经历', '实习及工作经历', '工作/实习经历', '实习/工作经历', '实习与工作经历', 'internship', 'internship experience', 'work experience', 'experience'],
+    names: ['实习经历', '工作经历', '工作经验', '实习经验', '工作履历', '职业经历', '兼职经历', '兼职经验', '工作及实习经历', '实习及工作经历', '工作/实习经历', '实习/工作经历', '实习与工作经历', 'internship', 'internship experience', 'work experience', 'experience'],
   },
   {
     key: 'projects',
@@ -326,11 +326,24 @@ const findJobIntention = (header: string[], intentionLines: string[], pairs: Pai
 
 const SCHOOL_RE = /([\u4e00-\u9fa5]{2,14}(?:大学|学院|学校))|([A-Z][A-Za-z.&'-]*(?:\s+[A-Z][A-Za-z.&'-]*){0,4}\s+(?:University|College|Institute|School))/
 const DEGREE_RE = /^(本科|硕士|研究生|博士|大专|专科|学士|高中|中专|MBA)$/
-const DATE_RANGE_SRC = '(?:\\d{4}\\s*[.\\-/年]\\s*\\d{1,2}\\s*月?|\\d{4}\\s*年)'
+// 时间写法：2026.06 / 2026.6 / 2026-06 / 2026/06 / 2026年6月 / 2026.06.30 / 2026年6月30日 / 2026年
+const DATE_RANGE_SRC =
+  '(?:\\d{4}\\s*(?:年\\s*(?:\\d{1,2}\\s*月(?:\\s*\\d{1,2}\\s*日)?)?|[.\\-/]\\s*\\d{1,2}(?:\\s*[.\\-/]\\s*\\d{1,2}\\s*日?)?))'
+// 区间连接符：- – — ~ ～ 至 到 ——，以及 OCR 常把横线认成的「一」
 const DATE_RANGE_RE = new RegExp(
-  `(${DATE_RANGE_SRC})\\s*(?:-|–|—|~|～|至|到|——)\\s*(${DATE_RANGE_SRC}|至今|现在|目前|今)`,
+  `(${DATE_RANGE_SRC})\\s*(?:-|–|—|~|～|至|到|——|一)\\s*(${DATE_RANGE_SRC}|至今|现在|目前|今)`,
 )
 const SINGLE_DATE_RE = /(\d{4})\s*(?:[.\-/年]\s*(\d{1,2})\s*月?)?/
+
+/** 仅用于匹配前统一字形：全角数字 / 标点、OCR 把小数点认成逗号（1:1 替换，不改变长度与下标） */
+const toMatchForm = (line: string): string =>
+  line
+    .replace(/[\uff10-\uff19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/．/g, '.')
+    .replace(/／/g, '/')
+    .replace(/－/g, '-')
+    .replace(/～/g, '~')
+    .replace(/(?<=\d)[,，](?=\d)/g, '.')
 
 export const normalizeDateValue = (raw: string): string => {
   const s = raw.replace(/\s+/g, '')
@@ -530,7 +543,8 @@ const classifyHeader = (rest: string): { org: string; role: string } => {
 type RawEntry = { header: string; start: string; end: string; lines: string[] }
 
 const findDateRange = (line: string): { start: string; end: string; rest: string } | null => {
-  const m = line.match(DATE_RANGE_RE)
+  const norm = toMatchForm(line)
+  const m = norm.match(DATE_RANGE_RE)
   if (!m) return null
   const start = normalizeDateValue(m[1])
   const end = normalizeDateValue(m[2])
@@ -539,15 +553,54 @@ const findDateRange = (line: string): { start: string; end: string; rest: string
   return { start, end, rest: cleanValue(rest) }
 }
 
+// OCR 有时会把区间日期折成两行：「2026.06 -」/「2026.09 公司 岗位」，先拼回一行
+const DATE_LINE_START_ONLY_RE = new RegExp(`^\\s*${DATE_RANGE_SRC}\\s*(?:-|–|—|~|～|至|到|——)?\\s*$`)
+const joinSplitDateLines = (lines: string[]): string[] => {
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line) continue
+    const next = (lines[i + 1] ?? '').trim()
+    if (next && DATE_LINE_START_ONLY_RE.test(toMatchForm(line))) {
+      out.push(`${line} ${next}`)
+      i++
+      continue
+    }
+    out.push(line)
+  }
+  return out
+}
+
+// 法二：没写日期、但一眼就是「单位 / 岗位」抬头的行（严格条件，宁可漏拆不乱拆）
+const ENTRY_HEADER_TAIL_RE = /(实习生|工程师|开发者|设计师|经理|主管|助理|专员|架构师|研究员|负责人)$/
+const HEADER_VERB_START_RE =
+  /^(负责|参与|担任|协助|使用|基于|独立|完成|配合|通过|进行|实现|主导|编写|开发|设计|维护|搭建|优化|对接|支持|跟进|管理|统筹|组织|策划|撰写|输出)/
+const looksLikeUndatedHeader = (raw: string): boolean => {
+  const { text, bullet } = stripBullet(raw.trim())
+  if (bullet || !text) return false
+  if (text.length < 3 || text.length > 40) return false
+  if (/[，,。.;；:：!?！？]/.test(text)) return false
+  if (HEADER_VERB_START_RE.test(text)) return false
+  return ENTRY_HEADER_TAIL_RE.test(text)
+}
+
 const collectEntries = (lines: string[]): RawEntry[] => {
   const entries: RawEntry[] = []
   let current: RawEntry | null = null
-  for (const raw of lines) {
+  const mergedLines = joinSplitDateLines(lines)
+  for (const raw of mergedLines) {
     const line = raw.trim()
     if (!line) continue
     const range = findDateRange(line)
     if (range) {
       current = { header: range.rest, start: range.start, end: range.end, lines: [] }
+      entries.push(current)
+      continue
+    }
+    // 已经有带日期的条目、又冒出一行像抬头的「单位 + 岗位」（没写日期 / 日期被 OCR 丢了），
+    // 就把它当成新的一段，而不是当成上一段的要点
+    if (current && current.lines.length > 0 && looksLikeUndatedHeader(line)) {
+      current = { header: line, start: '', end: '', lines: [] }
       entries.push(current)
       continue
     }
