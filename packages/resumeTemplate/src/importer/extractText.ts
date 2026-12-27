@@ -458,7 +458,9 @@ async function extractPdf(file: File, onStage: (message: string) => void): Promi
   ensurePdfPolyfills()
   const pdfjs = await import('pdfjs-dist')
   const workerMod = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
-  pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default
+  // 加 ?v= 绕过旧缓存：线上曾因 nginx 缺 .mjs MIME 把 worker 当 octet-stream 返回，
+  // 浏览器把那次失败/错误的响应缓存住后，页面刷新仍会命中旧缓存；换 URL 强制重新取。
+  pdfjs.GlobalWorkerOptions.workerSrc = `${workerMod.default}?v=2`
 
   const data = new Uint8Array(await file.arrayBuffer())
   const task = pdfjs.getDocument({ data })
